@@ -17,6 +17,7 @@ import type {
   ProgramMicrocycleRow,
   ProgramDayRow,
   ProgramActivityRow,
+  RestRangePersisted,
 } from '../schema'
 import {
   type EquipmentDef,
@@ -27,6 +28,7 @@ import {
   type ProgramDef,
   type ProgramDefInput,
   type ActivityInput,
+  type RestRange,
   makeEquipmentDef,
   makeExerciseDef,
   makeProgressionDef,
@@ -129,6 +131,14 @@ function volumeSetToPersisted(vs: VolumeSet) {
   }
 }
 
+export function restRangeToPersisted(range: RestRange): RestRangePersisted {
+  return {
+    minSeconds: unbrandNumber(range.minSeconds),
+    defaultSeconds: unbrandNumber(range.defaultSeconds),
+    maxSeconds: unbrandNumber(range.maxSeconds),
+  }
+}
+
 export function progressionDefToRow(def: ProgressionDef): NewProgressionDefRow {
   const plannedSets = def.body.plannedSets.map(n => unbrandNumber(n))
   const plannedReps = def.body.plannedReps.map(n => unbrandNumber(n))
@@ -139,6 +149,9 @@ export function progressionDefToRow(def: ProgressionDef): NewProgressionDefRow {
           volumeSets: def.body.volumeSets.map(volumeSetToPersisted),
           plannedSets,
           plannedReps,
+          ...(def.body.restBetweenSets !== undefined
+            ? { restBetweenSets: restRangeToPersisted(def.body.restBetweenSets) }
+            : {}),
         }
       : {
           kind: 'heavyLight',
@@ -148,6 +161,19 @@ export function progressionDefToRow(def: ProgressionDef): NewProgressionDefRow {
           })),
           plannedSets,
           plannedReps,
+          ...(def.body.restBetweenSets !== undefined
+            ? {
+                restBetweenSets: {
+                  shared: restRangeToPersisted(def.body.restBetweenSets.shared),
+                  ...(def.body.restBetweenSets.heavy !== undefined
+                    ? { heavy: restRangeToPersisted(def.body.restBetweenSets.heavy) }
+                    : {}),
+                  ...(def.body.restBetweenSets.light !== undefined
+                    ? { light: restRangeToPersisted(def.body.restBetweenSets.light) }
+                    : {}),
+                },
+              }
+            : {}),
         }
   return {
     id: unbrandUuid(def.id),
@@ -196,7 +222,7 @@ export function programDefToRows(def: ProgramDef): ProgramRows {
         if (act.kind === 'rest') {
           body = {
             kind: 'rest',
-            durationSeconds: unbrandNumber(act.durationSeconds),
+            range: restRangeToPersisted(act.range),
             ...(act.label !== undefined ? { label: act.label } : {}),
           }
         } else {
@@ -212,7 +238,7 @@ export function programDefToRows(def: ProgramDef): ProgramRows {
                     sets: unbrandNumber(act.fallback.sets),
                     quantifierValue: unbrandNumber(act.fallback.quantifierValue),
                     ...(act.fallback.restBetweenSets !== undefined
-                      ? { restBetweenSets: unbrandNumber(act.fallback.restBetweenSets) }
+                      ? { restBetweenSets: restRangeToPersisted(act.fallback.restBetweenSets) }
                       : {}),
                   },
                 }
@@ -277,7 +303,7 @@ export function rowsToProgramDef(
                 if (act.body.kind === 'rest') {
                   return {
                     kind: 'rest',
-                    durationSeconds: act.body.durationSeconds,
+                    range: act.body.range,
                     ...(act.body.label !== undefined ? { label: act.body.label } : {}),
                   }
                 }
