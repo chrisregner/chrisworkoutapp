@@ -155,9 +155,14 @@ describe('makeRestRange', () => {
 describe('makeHeavyLightRest', () => {
   const shared = { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 }
   const heavy = { minSeconds: 120, defaultSeconds: 150, maxSeconds: 180 }
+  const light = { minSeconds: 30, defaultSeconds: 60, maxSeconds: 90 }
 
   it('builds shared and side-specific ranges', () => {
     expect(makeHeavyLightRest({ shared, heavy })).toEqual({ shared, heavy })
+  })
+
+  it('builds a light override', () => {
+    expect(makeHeavyLightRest({ shared, light })).toEqual({ shared, light })
   })
 
   it('rejects invalid side-specific ranges with contextual field paths', () => {
@@ -175,6 +180,7 @@ describe('makeHeavyLightRest', () => {
 describe('resolveHeavyLightRest', () => {
   const shared = makeRestRange({ minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 })
   const heavy = makeRestRange({ minSeconds: 120, defaultSeconds: 150, maxSeconds: 180 })
+  const light = makeRestRange({ minSeconds: 30, defaultSeconds: 60, maxSeconds: 90 })
 
   it('returns a side-specific override before the shared range', () => {
     expect(resolveHeavyLightRest({ shared, heavy }, 'heavy')).toBe(heavy)
@@ -182,6 +188,10 @@ describe('resolveHeavyLightRest', () => {
 
   it('falls back to the shared range', () => {
     expect(resolveHeavyLightRest({ shared, heavy }, 'light')).toBe(shared)
+  })
+
+  it('returns a light override before the shared range', () => {
+    expect(resolveHeavyLightRest({ shared, light }, 'light')).toBe(light)
   })
 
   it('returns undefined when rest is absent', () => {

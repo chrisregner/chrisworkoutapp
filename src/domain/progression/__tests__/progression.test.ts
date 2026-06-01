@@ -495,6 +495,29 @@ describe('makeProgressionDef linear restBetweenSets', () => {
       expect(prog.body.volumeSets[0]).not.toHaveProperty('restBetweenSets')
     }
   })
+
+  it('rejects an invalid range with its body-level path', () => {
+    const ex = buildExercise(null)
+    expect(() =>
+      makeProgressionDef({
+        id: u(3),
+        name: 'P',
+        exercise: ex,
+        body: {
+          kind: 'linear',
+          volumeSets: [{ sets: 3, quantifierValue: 5, resistanceSource: [] }],
+          plannedSets: [3],
+          plannedReps: [5],
+          restBetweenSets: { minSeconds: 91, defaultSeconds: 90, maxSeconds: 120 },
+        },
+      }),
+    ).toThrow(
+      new InvariantViolationError(
+        'restBetweenSets.minSeconds',
+        'must be <= defaultSeconds',
+      ),
+    )
+  })
 })
 
 describe('volumeOf / totalResistance helpers', () => {
