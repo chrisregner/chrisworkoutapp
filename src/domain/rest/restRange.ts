@@ -12,10 +12,21 @@ export type RestRangeInput = {
   maxSeconds: number
 }
 
+function positiveIntAtPath(value: number, path: string): PositiveInt {
+  try {
+    return positiveInt(value)
+  } catch (error) {
+    if (error instanceof InvariantViolationError) {
+      throw new InvariantViolationError(path, error.reason)
+    }
+    throw error
+  }
+}
+
 export function makeRestRange(input: RestRangeInput, path = 'restRange'): RestRange {
-  const minSeconds = positiveInt(input.minSeconds)
-  const defaultSeconds = positiveInt(input.defaultSeconds)
-  const maxSeconds = positiveInt(input.maxSeconds)
+  const minSeconds = positiveIntAtPath(input.minSeconds, `${path}.minSeconds`)
+  const defaultSeconds = positiveIntAtPath(input.defaultSeconds, `${path}.defaultSeconds`)
+  const maxSeconds = positiveIntAtPath(input.maxSeconds, `${path}.maxSeconds`)
 
   if (minSeconds > defaultSeconds) {
     throw new InvariantViolationError(`${path}.minSeconds`, 'must be <= defaultSeconds')

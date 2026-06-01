@@ -20,27 +20,57 @@ describe('makeRestRange', () => {
     })
   })
 
-  it('rejects non-positive values', () => {
-    expect(() => makeRestRange({ minSeconds: 0, defaultSeconds: 90, maxSeconds: 120 })).toThrow(
-      InvariantViolationError,
+  it('rejects non-positive values with contextual field paths', () => {
+    expect(() =>
+      makeRestRange({ minSeconds: 0, defaultSeconds: 90, maxSeconds: 120 }, 'restBetweenSets'),
+    ).toThrow(
+      new InvariantViolationError(
+        'restBetweenSets.minSeconds',
+        'expected integer >= 1, got 0',
+      ),
     )
-    expect(() => makeRestRange({ minSeconds: 60, defaultSeconds: -1, maxSeconds: 120 })).toThrow(
-      InvariantViolationError,
+    expect(() =>
+      makeRestRange({ minSeconds: 60, defaultSeconds: -1, maxSeconds: 120 }, 'restBetweenSets'),
+    ).toThrow(
+      new InvariantViolationError(
+        'restBetweenSets.defaultSeconds',
+        'expected integer >= 1, got -1',
+      ),
     )
-    expect(() => makeRestRange({ minSeconds: 60, defaultSeconds: 90, maxSeconds: 0 })).toThrow(
-      InvariantViolationError,
+    expect(() =>
+      makeRestRange({ minSeconds: 60, defaultSeconds: 90, maxSeconds: 0 }, 'restBetweenSets'),
+    ).toThrow(
+      new InvariantViolationError(
+        'restBetweenSets.maxSeconds',
+        'expected integer >= 1, got 0',
+      ),
     )
   })
 
-  it('rejects non-integer values', () => {
-    expect(() => makeRestRange({ minSeconds: 0.5, defaultSeconds: 90, maxSeconds: 120 })).toThrow(
-      InvariantViolationError,
+  it('rejects non-integer values with contextual field paths', () => {
+    expect(() =>
+      makeRestRange({ minSeconds: 0.5, defaultSeconds: 90, maxSeconds: 120 }, 'restBetweenSets'),
+    ).toThrow(
+      new InvariantViolationError(
+        'restBetweenSets.minSeconds',
+        'expected integer >= 1, got 0.5',
+      ),
     )
-    expect(() => makeRestRange({ minSeconds: 60, defaultSeconds: 90.5, maxSeconds: 120 })).toThrow(
-      InvariantViolationError,
+    expect(() =>
+      makeRestRange({ minSeconds: 60, defaultSeconds: 90.5, maxSeconds: 120 }, 'restBetweenSets'),
+    ).toThrow(
+      new InvariantViolationError(
+        'restBetweenSets.defaultSeconds',
+        'expected integer >= 1, got 90.5',
+      ),
     )
-    expect(() => makeRestRange({ minSeconds: 60, defaultSeconds: 90, maxSeconds: 120.5 })).toThrow(
-      InvariantViolationError,
+    expect(() =>
+      makeRestRange({ minSeconds: 60, defaultSeconds: 90, maxSeconds: 120.5 }, 'restBetweenSets'),
+    ).toThrow(
+      new InvariantViolationError(
+        'restBetweenSets.maxSeconds',
+        'expected integer >= 1, got 120.5',
+      ),
     )
   })
 
