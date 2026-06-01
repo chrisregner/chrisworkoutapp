@@ -12,6 +12,18 @@ export type RestRangeInput = {
   maxSeconds: number
 }
 
+export type HeavyLightRest = {
+  readonly shared: RestRange
+  readonly heavy?: RestRange
+  readonly light?: RestRange
+}
+
+export type HeavyLightRestInput = {
+  shared: RestRangeInput
+  heavy?: RestRangeInput
+  light?: RestRangeInput
+}
+
 function positiveIntAtPath(value: number, path: string): PositiveInt {
   try {
     return positiveInt(value)
@@ -36,4 +48,22 @@ export function makeRestRange(input: RestRangeInput, path = 'restRange'): RestRa
   }
 
   return { minSeconds, defaultSeconds, maxSeconds }
+}
+
+export function makeHeavyLightRest(
+  input: HeavyLightRestInput,
+  path = 'restBetweenSets',
+): HeavyLightRest {
+  return {
+    shared: makeRestRange(input.shared, `${path}.shared`),
+    ...(input.heavy !== undefined ? { heavy: makeRestRange(input.heavy, `${path}.heavy`) } : {}),
+    ...(input.light !== undefined ? { light: makeRestRange(input.light, `${path}.light`) } : {}),
+  }
+}
+
+export function resolveHeavyLightRest(
+  rest: HeavyLightRest | undefined,
+  side: 'heavy' | 'light',
+): RestRange | undefined {
+  return rest?.[side] ?? rest?.shared
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { InvariantViolationError } from '../../primitives'
-import { makeRestRange } from '..'
+import { makeHeavyLightRest, makeRestRange, resolveHeavyLightRest } from '..'
 
 describe('makeRestRange', () => {
   it('builds a valid ordered rest range', () => {
@@ -149,5 +149,42 @@ describe('makeRestRange', () => {
         },
       ),
     )
+  })
+})
+
+describe('makeHeavyLightRest', () => {
+  const shared = { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 }
+  const heavy = { minSeconds: 120, defaultSeconds: 150, maxSeconds: 180 }
+
+  it('builds shared and side-specific ranges', () => {
+    expect(makeHeavyLightRest({ shared, heavy })).toEqual({ shared, heavy })
+  })
+
+  it('rejects invalid side-specific ranges with contextual field paths', () => {
+    expect(() =>
+      makeHeavyLightRest({ shared, heavy: { minSeconds: 181, defaultSeconds: 180, maxSeconds: 240 } }),
+    ).toThrow(
+      new InvariantViolationError(
+        'restBetweenSets.heavy.minSeconds',
+        'must be <= defaultSeconds',
+      ),
+    )
+  })
+})
+
+describe('resolveHeavyLightRest', () => {
+  const shared = makeRestRange({ minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 })
+  const heavy = makeRestRange({ minSeconds: 120, defaultSeconds: 150, maxSeconds: 180 })
+
+  it('returns a side-specific override before the shared range', () => {
+    expect(resolveHeavyLightRest({ shared, heavy }, 'heavy')).toBe(heavy)
+  })
+
+  it('falls back to the shared range', () => {
+    expect(resolveHeavyLightRest({ shared, heavy }, 'light')).toBe(shared)
+  })
+
+  it('returns undefined when rest is absent', () => {
+    expect(resolveHeavyLightRest(undefined, 'heavy')).toBeUndefined()
   })
 })

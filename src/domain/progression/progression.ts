@@ -1,5 +1,6 @@
 import { InvariantViolationError, type PositiveInt, type PositiveNumber, type Uuid, positiveInt, positiveNumber, uuidOf } from '../primitives'
 import type { ExerciseDef } from '../exercise'
+import { makeHeavyLightRest, makeRestRange, type HeavyLightRest, type HeavyLightRestInput, type RestRange, type RestRangeInput } from '../rest'
 
 export type EquipmentPieceSnapshot = {
   readonly pieceId?: Uuid
@@ -16,7 +17,6 @@ export type VolumeSet = {
   readonly sets: PositiveInt
   readonly quantifierValue: PositiveInt
   readonly resistanceSource: readonly ResistanceSourceEntry[]
-  readonly restBetweenSets?: PositiveInt
 }
 
 export type ProgressionBody =
@@ -25,12 +25,14 @@ export type ProgressionBody =
       volumeSets: readonly VolumeSet[]
       plannedSets: readonly PositiveInt[]
       plannedReps: readonly PositiveInt[]
+      restBetweenSets?: RestRange
     }
   | {
       kind: 'heavyLight'
       volumeSets: readonly { heavy: VolumeSet; light: VolumeSet }[]
       plannedSets: readonly PositiveInt[]
       plannedReps: readonly PositiveInt[]
+      restBetweenSets?: HeavyLightRest
     }
 
 export type ProgressionDef = {
@@ -53,7 +55,6 @@ export type VolumeSetInput = {
   sets: number
   quantifierValue: number
   resistanceSource: { piece: { pieceId?: string; resistance: number; totalQuantity: number }; quantityUsed: number }[]
-  restBetweenSets?: number
 }
 
 export type ProgressionBodyInput =
@@ -69,12 +70,14 @@ export type ProgressionBodyInput =
       plannedSets: number[]
       /** Required. Catalog of every "reps count" (quantifierValue axis). */
       plannedReps: number[]
+      restBetweenSets?: RestRangeInput
     }
   | {
       kind: 'heavyLight'
       volumeSets: { heavy: VolumeSetInput; light: VolumeSetInput }[]
       plannedSets: number[]
       plannedReps: number[]
+      restBetweenSets?: HeavyLightRestInput
     }
 
 export type ProgressionDefInput = {
@@ -126,13 +129,10 @@ function makeVolumeSet(input: VolumeSetInput, exercise: ExerciseDef, path: strin
     }
   })
 
-  const restBetweenSets = input.restBetweenSets !== undefined ? positiveInt(input.restBetweenSets) : undefined
-
   return {
     sets,
     quantifierValue,
     resistanceSource,
-    ...(restBetweenSets !== undefined ? { restBetweenSets } : {}),
   }
 }
 
@@ -201,6 +201,9 @@ export function makeProgressionDef(input: ProgressionDefInput): ProgressionDef {
 
   let body: ProgressionBody
   if (input.body.kind === 'linear') {
+    const restBetweenSets = input.body.restBetweenSets !== undefined
+      ? makeRestRange(input.body.restBetweenSets, 'restBetweenSets')
+      : undefined
     body = {
       kind: 'linear',
       volumeSets: input.body.volumeSets.map((vs, i) =>
@@ -208,21 +211,17 @@ export function makeProgressionDef(input: ProgressionDefInput): ProgressionDef {
       ),
       plannedSets,
       plannedReps,
+      ...(restBetweenSets !== undefined ? { restBetweenSets } : {}),
     }
   } else {
+    const restBetweenSets = input.body.restBetweenSets !== undefined
+      ? makeHeavyLightRest(input.body.restBetweenSets, 'restBetweenSets')
+      : undefined
     body = {
       kind: 'heavyLight',
       volumeSets: input.body.volumeSets.map((pair, i) => {
         const heavy = makeVolumeSet(pair.heavy, input.exercise, `volumeSets[${i}].heavy`)
         const light = makeVolumeSet(pair.light, input.exercise, `volumeSets[${i}].light`)
-        // HL rest symmetry: restBetweenSets must be set on both heavy and light
-        // or neither — prevents "heavy has a timer, light silently doesn't".
-        if ((heavy.restBetweenSets !== undefined) !== (light.restBetweenSets !== undefined)) {
-          throw new InvariantViolationError(
-            `volumeSets[${i}]`,
-            'restBetweenSets must be set on both heavy and light or neither',
-          )
-        }
         if (totalResistance(heavy) <= totalResistance(light)) {
           throw new InvariantViolationError(
             `volumeSets[${i}]`,
@@ -239,6 +238,7 @@ export function makeProgressionDef(input: ProgressionDefInput): ProgressionDef {
       }),
       plannedSets,
       plannedReps,
+      ...(restBetweenSets !== undefined ? { restBetweenSets } : {}),
     }
   }
 

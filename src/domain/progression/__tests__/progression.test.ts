@@ -4,6 +4,7 @@ import { InvariantViolationError } from '../../primitives'
 import { makeEquipmentDef } from '../../equipment'
 import { makeExerciseDef } from '../../exercise'
 import { makeProgressionDef, totalResistance, volumeOf } from '..'
+import { resolveHeavyLightRest } from '../../rest'
 import type { EquipmentDef } from '../../equipment'
 import type { ExerciseDef } from '../../exercise'
 
@@ -400,76 +401,77 @@ describe('makeProgressionDef heavyLight cell reuse', () => {
   })
 })
 
-describe('makeProgressionDef heavyLight rest symmetry', () => {
+describe('makeProgressionDef heavyLight restBetweenSets', () => {
   const eq = buildEquipment()
   const ex = buildExercise(eq)
 
   // heavy: 5kg × 3 sets × 3 reps = vol 45; light: 2.5kg × 3 × 10 = vol 75 > 45 ✓
   // heavy.resistance 5 > light.resistance 2.5 ✓
-  const heavyVs = (restBetweenSets?: number) => ({
+  const heavyVs = () => ({
     sets: 3,
     quantifierValue: 3,
     resistanceSource: [{ piece: snap(eq, 2), quantityUsed: 1 }],
-    ...(restBetweenSets !== undefined ? { restBetweenSets } : {}),
   })
-  const lightVs = (restBetweenSets?: number) => ({
+  const lightVs = () => ({
     sets: 3,
     quantifierValue: 10,
     resistanceSource: [{ piece: snap(eq, 1), quantityUsed: 1 }],
-    ...(restBetweenSets !== undefined ? { restBetweenSets } : {}),
   })
 
-  const buildPair = (heavyRest?: number, lightRest?: number) =>
+  const shared = { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 }
+  const heavy = { minSeconds: 120, defaultSeconds: 150, maxSeconds: 180 }
+
+  const buildPair = () =>
     makeProgressionDef({
       id: u(3),
       name: 'HL',
       exercise: ex,
       body: {
         kind: 'heavyLight',
-        volumeSets: [{ heavy: heavyVs(heavyRest), light: lightVs(lightRest) }],
+        volumeSets: [{ heavy: heavyVs(), light: lightVs() }],
         plannedSets: [3],
         plannedReps: [3, 10],
+        restBetweenSets: { shared, heavy },
       },
     })
 
-  it('accepts when restBetweenSets is set on both heavy and light', () => {
-    const prog = buildPair(90, 120)
+  it('stores shared rest with a heavy override and resolves light to the shared fallback', () => {
+    const prog = buildPair()
     expect(prog.body.kind).toBe('heavyLight')
+    if (prog.body.kind === 'heavyLight') {
+      expect(resolveHeavyLightRest(prog.body.restBetweenSets, 'heavy')).toEqual(heavy)
+      expect(resolveHeavyLightRest(prog.body.restBetweenSets, 'light')).toEqual(shared)
+    }
   })
 
-  it('accepts when restBetweenSets is absent on both heavy and light', () => {
-    const prog = buildPair(undefined, undefined)
-    expect(prog.body.kind).toBe('heavyLight')
-  })
-
-  it('rejects when only heavy has restBetweenSets', () => {
-    expect(() => buildPair(90, undefined)).toThrow(/restBetweenSets must be set on both/)
-  })
-
-  it('rejects when only light has restBetweenSets', () => {
-    expect(() => buildPair(undefined, 90)).toThrow(/restBetweenSets must be set on both/)
+  it('rejects an invalid heavy override with its body-level path', () => {
+    expect(() =>
+      makeProgressionDef({
+        id: u(3),
+        name: 'HL',
+        exercise: ex,
+        body: {
+          kind: 'heavyLight',
+          volumeSets: [{ heavy: heavyVs(), light: lightVs() }],
+          plannedSets: [3],
+          plannedReps: [3, 10],
+          restBetweenSets: {
+            shared,
+            heavy: { minSeconds: 181, defaultSeconds: 180, maxSeconds: 240 },
+          },
+        },
+      }),
+    ).toThrow(
+      new InvariantViolationError(
+        'restBetweenSets.heavy.minSeconds',
+        'must be <= defaultSeconds',
+      ),
+    )
   })
 })
 
-describe('VolumeSet restBetweenSets', () => {
-  it('accepts restBetweenSets when provided', () => {
-    const ex = buildExercise(null)
-    const prog = makeProgressionDef({
-      id: u(3),
-      name: 'P',
-      exercise: ex,
-      body: {
-        kind: 'linear',
-        volumeSets: [{ sets: 3, quantifierValue: 5, resistanceSource: [], restBetweenSets: 90 }],
-        plannedSets: [3],
-        plannedReps: [5],
-      },
-    })
-    const vs = (prog.body as unknown as { kind: 'linear'; volumeSets: any[] }).volumeSets[0]
-    expect(vs.restBetweenSets).toBe(90)
-  })
-
-  it('omits restBetweenSets when not provided', () => {
+describe('makeProgressionDef linear restBetweenSets', () => {
+  it('stores restBetweenSets on the body and omits it from VolumeSet', () => {
     const ex = buildExercise(null)
     const prog = makeProgressionDef({
       id: u(3),
@@ -480,27 +482,18 @@ describe('VolumeSet restBetweenSets', () => {
         volumeSets: [{ sets: 3, quantifierValue: 5, resistanceSource: [] }],
         plannedSets: [3],
         plannedReps: [5],
+        restBetweenSets: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
       },
     })
-    const vs = (prog.body as unknown as { kind: 'linear'; volumeSets: any[] }).volumeSets[0]
-    expect(vs.restBetweenSets).toBeUndefined()
-  })
-
-  it('rejects non-positive restBetweenSets', () => {
-    const ex = buildExercise(null)
-    expect(() =>
-      makeProgressionDef({
-        id: u(3),
-        name: 'P',
-        exercise: ex,
-        body: {
-          kind: 'linear',
-          volumeSets: [{ sets: 3, quantifierValue: 5, resistanceSource: [], restBetweenSets: 0 }],
-          plannedSets: [3],
-          plannedReps: [5],
-        },
-      }),
-    ).toThrow(InvariantViolationError)
+    expect(prog.body.kind).toBe('linear')
+    if (prog.body.kind === 'linear') {
+      expect(prog.body.restBetweenSets).toEqual({
+        minSeconds: 60,
+        defaultSeconds: 90,
+        maxSeconds: 120,
+      })
+      expect(prog.body.volumeSets[0]).not.toHaveProperty('restBetweenSets')
+    }
   })
 })
 
