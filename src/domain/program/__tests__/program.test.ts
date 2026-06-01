@@ -134,7 +134,11 @@ function programDefToInput(p: ReturnType<typeof makeProgramDef>): ProgramDefInpu
           if (act.kind === 'rest') {
             return {
               kind: 'rest',
-              durationSeconds: act.durationSeconds as number,
+              range: {
+                minSeconds: act.range.minSeconds as number,
+                defaultSeconds: act.range.defaultSeconds as number,
+                maxSeconds: act.range.maxSeconds as number,
+              },
               ...(act.label !== undefined ? { label: act.label } : {}),
             }
           }
@@ -152,7 +156,13 @@ function programDefToInput(p: ReturnType<typeof makeProgramDef>): ProgramDefInpu
               sets: act.fallback!.sets as number,
               quantifierValue: act.fallback!.quantifierValue as number,
               ...(act.fallback!.restBetweenSets !== undefined
-                ? { restBetweenSets: act.fallback!.restBetweenSets as number }
+                ? {
+                    restBetweenSets: {
+                      minSeconds: act.fallback!.restBetweenSets.minSeconds as number,
+                      defaultSeconds: act.fallback!.restBetweenSets.defaultSeconds as number,
+                      maxSeconds: act.fallback!.restBetweenSets.maxSeconds as number,
+                    },
+                  }
                 : {}),
             },
           }
@@ -319,7 +329,17 @@ describe('makeProgramDef day must have exercise slot', () => {
           microcycles: [
             {
               id: u(150),
-              days: [{ id: u(200), activities: [{ kind: 'rest', durationSeconds: 60 }] }],
+              days: [
+                {
+                  id: u(200),
+                  activities: [
+                    {
+                      kind: 'rest',
+                      range: { minSeconds: 30, defaultSeconds: 60, maxSeconds: 90 },
+                    },
+                  ],
+                },
+              ],
             },
           ],
         }),
@@ -337,7 +357,13 @@ describe('makeProgramDef day must have exercise slot', () => {
             days: [
               {
                 id: u(200),
-                activities: [{ kind: 'rest', durationSeconds: 60 }, fallbackSlot(ex)],
+                activities: [
+                  {
+                    kind: 'rest',
+                    range: { minSeconds: 30, defaultSeconds: 60, maxSeconds: 90 },
+                  },
+                  fallbackSlot(ex),
+                ],
               },
             ],
           },
@@ -470,7 +496,7 @@ describe('makeProgramDef exercise slot — hlPick', () => {
   })
 })
 
-// --- Invariant 7: RestPeriod.durationSeconds > 0 ---
+// --- Invariant 7: RestPeriod.range is valid ---
 
 describe('makeProgramDef rest period', () => {
   function dayProgram(activities: ActivityInput[]): ProgramDefInput {
@@ -479,23 +505,84 @@ describe('makeProgramDef rest period', () => {
     })
   }
 
-  it('rejects durationSeconds = 0', () => {
+  it('rejects minSeconds > defaultSeconds with the positional activity path', () => {
     const ex = buildExercise()
     expect(() =>
-      makeProgramDef(dayProgram([{ kind: 'rest', durationSeconds: 0 }, fallbackSlot(ex)])),
-    ).toThrow(InvariantViolationError)
+      makeProgramDef(
+        dayProgram([
+          {
+            kind: 'rest',
+            range: { minSeconds: 91, defaultSeconds: 90, maxSeconds: 120 },
+          },
+          fallbackSlot(ex),
+        ]),
+      ),
+    ).toThrow(
+      new InvariantViolationError(
+        'programDef.microcycles[0].days[0].activities[0].range.minSeconds',
+        'must be <= defaultSeconds',
+      ),
+    )
   })
 
-  it('accepts positive durationSeconds', () => {
+  it('accepts a valid range', () => {
     const ex = buildExercise()
     const prog = makeProgramDef(
-      dayProgram([{ kind: 'rest', durationSeconds: 90 }, fallbackSlot(ex)]),
+      dayProgram([
+        {
+          kind: 'rest',
+          range: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+        },
+        fallbackSlot(ex),
+      ]),
     )
     const rest = prog.microcycles[0]!.days[0]!.activities[0]!
     expect(rest.kind).toBe('rest')
     if (rest.kind === 'rest') {
-      expect(rest.durationSeconds as number).toBe(90)
+      expect(rest.range).toEqual({ minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 })
     }
+  })
+})
+
+describe('makeProgramDef fallback restBetweenSets', () => {
+  it('rejects defaultSeconds > maxSeconds with the fallback path', () => {
+    const ex = buildExercise()
+    expect(() =>
+      makeProgramDef(
+        buildMinimalProgram({
+          microcycles: [
+            {
+              id: u(150),
+              days: [
+                {
+                  id: u(200),
+                  activities: [
+                    {
+                      kind: 'exercise',
+                      exercise: ex,
+                      fallback: {
+                        sets: 3,
+                        quantifierValue: 5,
+                        restBetweenSets: {
+                          minSeconds: 60,
+                          defaultSeconds: 121,
+                          maxSeconds: 120,
+                        },
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    ).toThrow(
+      new InvariantViolationError(
+        'programDef.microcycles[0].days[0].activities[0].fallback.restBetweenSets.defaultSeconds',
+        'must be <= maxSeconds',
+      ),
+    )
   })
 })
 
@@ -612,7 +699,11 @@ describe('invertDay', () => {
     return {
       id: u(300),
       activities: [
-        { kind: 'rest', durationSeconds: 60, label: 'rest' },
+        {
+          kind: 'rest',
+          range: { minSeconds: 30, defaultSeconds: 60, maxSeconds: 90 },
+          label: 'rest',
+        },
         { kind: 'exercise', exercise: exWithEq, progression: hlProg, hlPick: 'heavy' },
         { kind: 'exercise', exercise: exWithEq, progression: hlProg, hlPick: 'light' },
         fallbackSlot(ex),
@@ -630,7 +721,11 @@ describe('invertDay', () => {
 
   it('leaves rest periods and non-HL slots untouched', () => {
     const inverted = invertDay(hlDay())
-    expect(inverted.activities[0]).toEqual({ kind: 'rest', durationSeconds: 60, label: 'rest' })
+    expect(inverted.activities[0]).toEqual({
+      kind: 'rest',
+      range: { minSeconds: 30, defaultSeconds: 60, maxSeconds: 90 },
+      label: 'rest',
+    })
     const fb = inverted.activities[3] as ActivityInput & { kind: 'exercise' }
     expect(fb.hlPick).toBeUndefined()
     expect(fb.fallback).toEqual({ sets: 3, quantifierValue: 5 })
@@ -759,13 +854,21 @@ describe('round-trip: makeProgramDef(programDefToInput(p)) deep-equals p', () =>
               id: u(201),
               label: 'Leg Day',
               activities: [
-                { kind: 'rest', durationSeconds: 30, label: 'Warm up' },
+                {
+                  kind: 'rest',
+                  range: { minSeconds: 15, defaultSeconds: 30, maxSeconds: 45 },
+                  label: 'Warm up',
+                },
                 { kind: 'exercise', exercise: ex, progression: linProg },
                 {
                   kind: 'exercise',
                   exercise: ex,
                   role: 'cooldown',
-                  fallback: { sets: 2, quantifierValue: 10, restBetweenSets: 60 },
+                  fallback: {
+                    sets: 2,
+                    quantifierValue: 10,
+                    restBetweenSets: { minSeconds: 45, defaultSeconds: 60, maxSeconds: 90 },
+                  },
                 },
               ],
             },

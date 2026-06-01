@@ -1,10 +1,11 @@
 import { InvariantViolationError, type PositiveInt, type Uuid, positiveInt, uuidOf } from '../primitives'
 import type { ExerciseDef } from '../exercise'
 import type { ProgressionDef } from '../progression'
+import { makeRestRange, type RestRange, type RestRangeInput } from '../rest'
 
 export type RestPeriod = {
   readonly kind: 'rest'
-  readonly durationSeconds: PositiveInt
+  readonly range: RestRange
   readonly label?: string
 }
 
@@ -19,7 +20,7 @@ export type ExerciseSlot = {
   readonly fallback?: {
     readonly sets: PositiveInt
     readonly quantifierValue: PositiveInt
-    readonly restBetweenSets?: PositiveInt
+    readonly restBetweenSets?: RestRange
   }
 }
 
@@ -49,7 +50,7 @@ export type ProgramDef = {
 
 export type RestPeriodInput = {
   kind: 'rest'
-  durationSeconds: number
+  range: RestRangeInput
   label?: string
 }
 
@@ -62,7 +63,7 @@ export type ExerciseSlotInput = {
   fallback?: {
     sets: number
     quantifierValue: number
-    restBetweenSets?: number
+    restBetweenSets?: RestRangeInput
   }
 }
 
@@ -135,10 +136,9 @@ function buildActivity(input: ActivityInput, dayPath: string, actIdx: number): A
   const path = `${dayPath}.activities[${actIdx}]`
 
   if (input.kind === 'rest') {
-    const durationSeconds = positiveInt(input.durationSeconds)
     return {
       kind: 'rest',
-      durationSeconds,
+      range: makeRestRange(input.range, `${path}.range`),
       ...(input.label !== undefined ? { label: input.label } : {}),
     }
   }
@@ -185,7 +185,10 @@ function buildActivity(input: ActivityInput, dayPath: string, actIdx: number): A
   const fb = input.fallback!
   const sets = positiveInt(fb.sets)
   const quantifierValue = positiveInt(fb.quantifierValue)
-  const restBetweenSets = fb.restBetweenSets !== undefined ? positiveInt(fb.restBetweenSets) : undefined
+  const restBetweenSets =
+    fb.restBetweenSets !== undefined
+      ? makeRestRange(fb.restBetweenSets, `${path}.fallback.restBetweenSets`)
+      : undefined
   return {
     kind: 'exercise',
     exercise: input.exercise,
