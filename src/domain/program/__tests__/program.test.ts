@@ -731,6 +731,51 @@ describe('invertDay', () => {
     expect(fb.fallback).toEqual({ sets: 3, quantifierValue: 5 })
   })
 
+  it('clones rest ranges so editing inverted input does not mutate the source', () => {
+    const source = hlDay()
+    const inverted = invertDay(source)
+    const rest = inverted.activities[0]!
+    if (rest.kind === 'rest') {
+      rest.range.defaultSeconds = 75
+    }
+    expect(source.activities[0]).toEqual({
+      kind: 'rest',
+      range: { minSeconds: 30, defaultSeconds: 60, maxSeconds: 90 },
+      label: 'rest',
+    })
+  })
+
+  it('clones fallback rest ranges so editing inverted input does not mutate the source', () => {
+    const source: ProgramDayInput = {
+      id: u(300),
+      activities: [
+        {
+          kind: 'exercise',
+          exercise: ex,
+          fallback: {
+            sets: 3,
+            quantifierValue: 5,
+            restBetweenSets: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+          },
+        },
+      ],
+    }
+    const inverted = invertDay(source)
+    const slot = inverted.activities[0]!
+    if (slot.kind === 'exercise' && slot.fallback?.restBetweenSets !== undefined) {
+      slot.fallback.restBetweenSets.defaultSeconds = 105
+    }
+    expect(source.activities[0]).toEqual({
+      kind: 'exercise',
+      exercise: ex,
+      fallback: {
+        sets: 3,
+        quantifierValue: 5,
+        restBetweenSets: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+      },
+    })
+  })
+
   it('preserves the day id', () => {
     expect(invertDay(hlDay()).id).toBe(u(300))
   })

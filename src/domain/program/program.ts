@@ -111,12 +111,25 @@ export function invertDay(day: ProgramDayInput): ProgramDayInput {
     ...day,
     activities: day.activities.map((act): ActivityInput => {
       if (act.kind === 'rest') {
-        return { ...act }
+        return { ...act, range: { ...act.range } }
       }
+      const fallback =
+        act.fallback !== undefined
+          ? {
+              ...act.fallback,
+              ...(act.fallback.restBetweenSets !== undefined
+                ? { restBetweenSets: { ...act.fallback.restBetweenSets } }
+                : {}),
+            }
+          : undefined
       if (act.hlPick !== undefined) {
-        return { ...act, hlPick: act.hlPick === 'heavy' ? 'light' : 'heavy' }
+        return {
+          ...act,
+          hlPick: act.hlPick === 'heavy' ? 'light' : 'heavy',
+          ...(fallback !== undefined ? { fallback } : {}),
+        }
       }
-      return { ...act }
+      return { ...act, ...(fallback !== undefined ? { fallback } : {}) }
     }),
   }
 }

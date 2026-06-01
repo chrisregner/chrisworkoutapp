@@ -324,6 +324,94 @@ describe('ProgramAuthoringService', () => {
     ).rejects.toBeInstanceOf(EntityNotFoundError)
   })
 
+  it('createProgram rejects invalid positional rest range with its activity path', async () => {
+    const db = await makeTestDb()
+    const { defs, programs } = freshServices(db)
+    const exercise = await defs.createExercise({
+      name: 'Press',
+      quantifierType: 'reps',
+      equipmentId: null,
+    })
+
+    await expect(
+      programs.createProgram({
+        name: 'Bad Rest',
+        microcycles: [
+          {
+            id: newId(),
+            days: [
+              {
+                id: newId(),
+                activities: [
+                  {
+                    kind: 'rest',
+                    range: { minSeconds: 91, defaultSeconds: 90, maxSeconds: 120 },
+                  },
+                  {
+                    kind: 'exercise',
+                    exerciseId: exercise.id as string,
+                    fallback: { sets: 3, quantifierValue: 5 },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ).rejects.toThrow(
+      new InvariantViolationError(
+        'programDef.microcycles[0].days[0].activities[0].range.minSeconds',
+        'must be <= defaultSeconds',
+      ),
+    )
+  })
+
+  it('createProgram rejects invalid fallback rest range with its fallback path', async () => {
+    const db = await makeTestDb()
+    const { defs, programs } = freshServices(db)
+    const exercise = await defs.createExercise({
+      name: 'Press',
+      quantifierType: 'reps',
+      equipmentId: null,
+    })
+
+    await expect(
+      programs.createProgram({
+        name: 'Bad Fallback Rest',
+        microcycles: [
+          {
+            id: newId(),
+            days: [
+              {
+                id: newId(),
+                activities: [
+                  {
+                    kind: 'exercise',
+                    exerciseId: exercise.id as string,
+                    fallback: {
+                      sets: 3,
+                      quantifierValue: 5,
+                      restBetweenSets: {
+                        minSeconds: 60,
+                        defaultSeconds: 121,
+                        maxSeconds: 120,
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ).rejects.toThrow(
+      new InvariantViolationError(
+        'programDef.microcycles[0].days[0].activities[0].fallback.restBetweenSets.defaultSeconds',
+        'must be <= maxSeconds',
+      ),
+    )
+  })
+
   it('createProgram with unknown progressionId throws EntityNotFoundError', async () => {
     const db = await makeTestDb()
     const { defs, programs } = freshServices(db)
