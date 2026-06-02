@@ -4,13 +4,16 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "concurrently --kill-others --success first --names bridge,vite \"node scripts/dev-db-bridge/server.mjs\" \"vite --host 0.0.0.0 --strictPort\"",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc -b --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && pnpm test:dev-db-bridge",
     "test:watch": "vitest",
-    "db:generate": "drizzle-kit generate"
+    "test:dev-db-bridge": "node --test scripts/dev-db-bridge/__tests__/*.test.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:sql": "node scripts/dev-db-bridge/cli.mjs sql",
+    "db:exec": "node scripts/dev-db-bridge/cli.mjs exec"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.2.17",
@@ -34,6 +37,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.2.1",
     "drizzle-kit": "^0.31.10",
     "fast-check": "^4.8.0",
     "jsdom": "^29.1.1",
@@ -42,7 +46,8 @@
     "postcss-simple-vars": "^7.0.1",
     "typescript": "^5.6.3",
     "vite": "^5.4.11",
-    "vitest": "^2.1.0"
+    "vitest": "^2.1.0",
+    "ws": "^8.21.0"
   },
   "packageManager": "pnpm@9.12.3"
 }
