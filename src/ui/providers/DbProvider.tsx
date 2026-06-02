@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Center, Loader, Stack } from '@mantine/core'
 import { getDb, type Db } from '../../persistence/client'
+import { connectDevDbBridge } from '../devDbBridge/connectDevDbBridge'
+import { DevDbBridgeWarning } from '../devDbBridge/DevDbBridgeWarning'
 
 const DbContext = createContext<Db | null>(null)
 
@@ -8,6 +10,7 @@ export function DbProvider({ children, db: injectedDb }: { children: ReactNode; 
   const [db, setDb] = useState<Db | null>(injectedDb ?? null)
   const [error, setError] = useState<Error | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const [bridgeConnected, setBridgeConnected] = useState(false)
 
   useEffect(() => {
     if (injectedDb) return
@@ -19,6 +22,14 @@ export function DbProvider({ children, db: injectedDb }: { children: ReactNode; 
     )
     return () => { cancelled = true }
   }, [attempt, injectedDb])
+
+  useEffect(() => {
+    if (!db || injectedDb) return
+    return connectDevDbBridge({
+      client: db.$client,
+      onConnectedChange: setBridgeConnected,
+    })
+  }, [db, injectedDb])
 
   if (error) {
     return (
@@ -41,7 +52,12 @@ export function DbProvider({ children, db: injectedDb }: { children: ReactNode; 
     )
   }
 
-  return <DbContext.Provider value={db}>{children}</DbContext.Provider>
+  return (
+    <DbContext.Provider value={db}>
+      {bridgeConnected ? <DevDbBridgeWarning /> : null}
+      {children}
+    </DbContext.Provider>
+  )
 }
 
 export function useDb(): Db {
