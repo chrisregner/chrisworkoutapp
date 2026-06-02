@@ -1,0 +1,4 @@
+interface:
+  display_name: "Finish Development Work"
+  short_description: "Audit completeness before reporting finished work"
+  default_prompt: "Use $finish-development-work to audit this implementation before reporting completion."
