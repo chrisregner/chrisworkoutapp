@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { execFile } from 'node:child_process'
 import { connect } from 'node:net'
+import { promisify } from 'node:util'
 import { afterEach, describe, it } from 'node:test'
 import WebSocket from 'ws'
 import { createDevDbBridgeServer } from '../server.mjs'
+
+const execFileAsync = promisify(execFile)
 
 const servers = []
 
@@ -78,6 +82,17 @@ function postSql(server, sql, headers = { 'content-type': 'application/json' }) 
     body: JSON.stringify({ sql }),
   })
 }
+
+describe('server.mjs', () => {
+  it('can be imported when process.argv[1] is absent', async () => {
+    const serverUrl = new URL('../server.mjs', import.meta.url).href
+    await execFileAsync(process.execPath, [
+      '--input-type=module',
+      '--eval',
+      `await import(${JSON.stringify(serverUrl)})`,
+    ])
+  })
+})
 
 describe('createDevDbBridgeServer', () => {
   it('closes promptly when an attached browser does not answer the close handshake', async () => {

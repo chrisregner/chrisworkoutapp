@@ -190,6 +190,17 @@ describe('connectDevDbBridge', () => {
     expect(states).toEqual([true, false, true])
   })
 
+  it('does not report disconnected when socket never opened before disconnect', () => {
+    const states: boolean[] = []
+    const disconnect = connectDevDbBridge({
+      client: { exec: async () => [] },
+      createSocket: () => new TestSocket(),
+      onConnectedChange: connected => states.push(connected),
+    })
+    disconnect()
+    expect(states).toEqual([])
+  })
+
   it('disconnect cancels a pending reconnect and creates no replacement socket', () => {
     vi.useFakeTimers()
     const socket = new TestSocket()
@@ -208,7 +219,7 @@ describe('connectDevDbBridge', () => {
     expect(socketsCreated).toBe(1)
   })
 
-  it('stops reconnecting after a finite number of repeated unexpected closes', () => {
+  it('stops reconnecting after a finite number of consecutive failures without connecting', () => {
     vi.useFakeTimers()
     const sockets: TestSocket[] = []
     connectDevDbBridge({
@@ -220,15 +231,41 @@ describe('connectDevDbBridge', () => {
       },
       onConnectedChange: () => {},
     })
-    sockets[0].dispatch('close')
-    for (let index = 1; index < 20; index += 1) {
-      vi.runAllTimers()
+    for (let index = 0; index < 20; index += 1) {
       if (!sockets[index]) break
-      sockets[index].dispatch('open')
       sockets[index].dispatch('close')
+      vi.runAllTimers()
     }
-    vi.runAllTimers()
     expect(sockets).toHaveLength(4)
+  })
+
+  it('resets reconnect budget after each successful connection', () => {
+    vi.useFakeTimers()
+    const sockets: TestSocket[] = []
+    connectDevDbBridge({
+      client: { exec: async () => [] },
+      createSocket: () => {
+        const socket = new TestSocket()
+        sockets.push(socket)
+        return socket
+      },
+      onConnectedChange: () => {},
+    })
+    // Two successful open+close cycles — each resets the budget
+    sockets[0].dispatch('open')
+    sockets[0].dispatch('close')
+    vi.runAllTimers()
+    sockets[1].dispatch('open')
+    sockets[1].dispatch('close')
+    vi.runAllTimers()
+    // Budget is reset; reconnect 3 more times before giving up
+    for (let index = 2; index < 20; index += 1) {
+      if (!sockets[index]) break
+      sockets[index].dispatch('close')
+      vi.runAllTimers()
+    }
+    // socket 0 open/close, socket 1 open/close (budget resets), then 3 consecutive failures: sockets 2-4
+    expect(sockets).toHaveLength(5)
   })
 
   it('disconnect removes listeners, closes the socket, and reports disconnected', async () => {

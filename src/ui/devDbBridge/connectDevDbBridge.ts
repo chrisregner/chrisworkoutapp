@@ -32,11 +32,13 @@ type Socket = {
 
 const reconnectDelayMs = 50
 const maxReconnectAttempts = 3
+// Port must match BRIDGE_PORT in scripts/dev-db-bridge/config.mjs
+const bridgePort = 5174
 
 export function connectDevDbBridge({
   client,
   enabled = import.meta.env.DEV,
-  createSocket = () => new WebSocket('ws://127.0.0.1:5174/browser'),
+  createSocket = () => new WebSocket(`ws://127.0.0.1:${bridgePort}/browser`),
   onConnectedChange,
 }: {
   client: SqlClient
@@ -50,6 +52,7 @@ export function connectDevDbBridge({
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined
   let reconnectAttempts = 0
   let disconnected = false
+  let wasConnected = false
 
   const scheduleReconnect = () => {
     if (disconnected || activeSocket || reconnectTimer || reconnectAttempts >= maxReconnectAttempts) return
@@ -71,6 +74,8 @@ export function connectDevDbBridge({
     }
     const onOpen = () => {
       if (disconnected || activeSocket !== socket) return
+      reconnectAttempts = 0
+      wasConnected = true
       onConnectedChange(true)
     }
     const onClose = () => {
@@ -124,7 +129,7 @@ export function connectDevDbBridge({
     removeActiveSocketListeners?.()
     removeActiveSocketListeners = undefined
     socket?.close()
-    onConnectedChange(false)
+    if (wasConnected) onConnectedChange(false)
   }
 }
 

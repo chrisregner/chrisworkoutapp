@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
+import { pathToFileURL } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
+import { BRIDGE_PORT } from './config.mjs'
 
 const DEFAULT_HOST = '127.0.0.1'
-const DEFAULT_PORT = 5174
+const DEFAULT_PORT = BRIDGE_PORT
 const DEFAULT_TIMEOUT_MS = 10_000
 const MAX_REQUEST_BODY_BYTES = 64 * 1024
 const TRUSTED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173'])
@@ -51,6 +53,7 @@ export function createDevDbBridgeServer({
         size += chunk.length
         if (size > MAX_REQUEST_BODY_BYTES) {
           json(response, 400, errorBody('INVALID_REQUEST', 'Request body is too large.'))
+          request.destroy()
           return
         }
         chunks.push(chunk)
@@ -70,6 +73,7 @@ export function createDevDbBridgeServer({
     }
     const requestId = randomUUID()
     const timeout = setTimeout(() => {
+      if (response.writableEnded) return
       pending.delete(requestId)
       json(response, 504, errorBody('REQUEST_TIMEOUT', 'Live database request timed out.'))
     }, requestTimeoutMs)
@@ -169,7 +173,7 @@ export function createDevDbBridgeServer({
   }
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const server = createDevDbBridgeServer()
   await server.listen()
   console.log('Live PGLite development bridge listening on http://127.0.0.1:5174')
