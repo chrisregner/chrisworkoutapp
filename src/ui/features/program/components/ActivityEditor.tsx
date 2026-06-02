@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   Alert,
+  Button,
   Group,
   NumberInput,
   Radio,
@@ -15,6 +16,7 @@ import { useDefinitions } from '../../../providers/AppServicesProvider'
 import { exerciseQueries } from '../../exercise/exerciseKeys'
 import { progressionQueries } from '../../progression/progressionKeys'
 import type { ActivityForm } from '../programFormTypes'
+import { RestRangeEditor } from '../../../components/RestRangeEditor'
 
 type Props = {
   activity: ActivityForm
@@ -97,17 +99,12 @@ export function ActivityEditor({
           <Text size="xs" fw={500} c="dimmed">REST</Text>
           {controls}
         </Group>
+        <RestRangeEditor
+          value={activity.range}
+          onChange={range => onChange({ ...activity, range })}
+          labelPrefix="Positional rest"
+        />
         <Group grow>
-          <NumberInput
-            label="Duration (seconds)"
-            size="xs"
-            min={1}
-            value={Number(activity.durationSeconds) || ''}
-            onChange={v =>
-              onChange({ ...activity, durationSeconds: String(v ?? '') })
-            }
-            error={!activity.durationSeconds ? 'Required' : undefined}
-          />
           <TextInput
             label="Label (optional)"
             size="xs"
@@ -230,15 +227,40 @@ export function ActivityEditor({
               onChange={v => onChange({ ...ex, fallbackQuantifierValue: String(v ?? '') })}
               error={!ex.fallbackQuantifierValue ? 'Required' : undefined}
             />
-            <NumberInput
-              label="Rest between sets (s)"
-              size="xs"
-              min={1}
-              value={Number(ex.fallbackRestBetweenSets) || ''}
-              onChange={v => onChange({ ...ex, fallbackRestBetweenSets: String(v ?? '') })}
-              placeholder="None"
-            />
           </Group>
+          {ex.fallbackRestBetweenSets ? (
+            <Stack gap="xs">
+              <RestRangeEditor
+                value={ex.fallbackRestBetweenSets}
+                onChange={fallbackRestBetweenSets => onChange({ ...ex, fallbackRestBetweenSets })}
+                labelPrefix="Freestyle rest"
+              />
+              <Button
+                variant="subtle"
+                size="xs"
+                onClick={() => onChange({ ...ex, fallbackRestBetweenSets: null })}
+              >
+                Remove rest
+              </Button>
+            </Stack>
+          ) : (
+            <Button
+              variant="subtle"
+              size="xs"
+              onClick={() =>
+                onChange({
+                  ...ex,
+                  fallbackRestBetweenSets: {
+                    minSeconds: '',
+                    defaultSeconds: '',
+                    maxSeconds: '',
+                  },
+                })
+              }
+            >
+              Add rest between sets
+            </Button>
+          )}
         </Stack>
       )}
     </Stack>

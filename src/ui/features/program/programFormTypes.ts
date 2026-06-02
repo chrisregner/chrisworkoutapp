@@ -1,10 +1,11 @@
 import type { SlotRole } from '../../../domain'
 import { newId } from '../../../shared'
+import type { RestRangeFormValue } from '../../components/RestRangeEditor'
 
 export type RestActivityForm = {
   _key: string
   kind: 'rest'
-  durationSeconds: string
+  range: RestRangeFormValue
   label: string
 }
 
@@ -17,7 +18,7 @@ export type ExerciseActivityForm = {
   hlPick: '' | 'heavy' | 'light'
   fallbackSets: string
   fallbackQuantifierValue: string
-  fallbackRestBetweenSets: string
+  fallbackRestBetweenSets: RestRangeFormValue | null
 }
 
 export type ActivityForm = RestActivityForm | ExerciseActivityForm
@@ -40,7 +41,12 @@ export type ProgramForm = {
 }
 
 export function defaultRestActivity(): RestActivityForm {
-  return { _key: newId(), kind: 'rest', durationSeconds: '60', label: '' }
+  return {
+    _key: newId(),
+    kind: 'rest',
+    range: { minSeconds: '60', defaultSeconds: '60', maxSeconds: '60' },
+    label: '',
+  }
 }
 
 export function defaultExerciseActivity(): ExerciseActivityForm {
@@ -53,7 +59,7 @@ export function defaultExerciseActivity(): ExerciseActivityForm {
     hlPick: '',
     fallbackSets: '3',
     fallbackQuantifierValue: '8',
-    fallbackRestBetweenSets: '',
+    fallbackRestBetweenSets: null,
   }
 }
 
@@ -70,11 +76,14 @@ export function defaultProgramForm(): ProgramForm {
 }
 
 export function invertActivityForm(act: ActivityForm): ActivityForm {
-  if (act.kind === 'rest') return { ...act, _key: newId() }
+  if (act.kind === 'rest') return { ...act, _key: newId(), range: { ...act.range } }
   return {
     ...act,
     _key: newId(),
     hlPick: act.hlPick === 'heavy' ? 'light' : act.hlPick === 'light' ? 'heavy' : act.hlPick,
+    fallbackRestBetweenSets: act.fallbackRestBetweenSets
+      ? { ...act.fallbackRestBetweenSets }
+      : null,
   }
 }
 
