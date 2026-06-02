@@ -13,6 +13,7 @@ BEGIN
       WHEN 'number' THEN
         (body->>'durationSeconds')::numeric < 1
         OR (body->>'durationSeconds')::numeric <> trunc((body->>'durationSeconds')::numeric)
+      WHEN 'object' THEN false
       ELSE true
     END
   LIMIT 1;
@@ -30,6 +31,7 @@ BEGIN
       WHEN 'number' THEN
         (body#>>'{fallback,restBetweenSets}')::numeric < 1
         OR (body#>>'{fallback,restBetweenSets}')::numeric <> trunc((body#>>'{fallback,restBetweenSets}')::numeric)
+      WHEN 'object' THEN false
       ELSE true
     END
   LIMIT 1;
@@ -70,6 +72,8 @@ DECLARE
   progression RECORD;
   legacy_rest_count INTEGER;
   legacy_rest_seconds NUMERIC;
+  steps_with_rest INTEGER;
+  total_step_count INTEGER;
   cleaned_volume_sets JSONB;
   migrated_body JSONB;
 BEGIN
@@ -106,6 +110,19 @@ BEGIN
 
       IF legacy_rest_count > 1 THEN
         RAISE EXCEPTION 'legacy step-level rests disagree for progression %', progression.id;
+      END IF;
+
+      SELECT count(*)
+      INTO steps_with_rest
+      FROM jsonb_array_elements(progression.body->'volumeSets') AS volume_set
+      WHERE jsonb_typeof(volume_set->'restBetweenSets') = 'number';
+
+      SELECT count(*)
+      INTO total_step_count
+      FROM jsonb_array_elements(progression.body->'volumeSets');
+
+      IF steps_with_rest > 0 AND steps_with_rest < total_step_count THEN
+        RAISE EXCEPTION 'mixed step-level rest coverage for progression %', progression.id;
       END IF;
 
       SELECT COALESCE(
@@ -166,6 +183,21 @@ BEGIN
 
       IF legacy_rest_count > 1 THEN
         RAISE EXCEPTION 'legacy step-level rests disagree for progression %', progression.id;
+      END IF;
+
+      SELECT count(*)
+      INTO steps_with_rest
+      FROM jsonb_array_elements(progression.body->'volumeSets') AS pair
+      CROSS JOIN LATERAL (VALUES (pair->'heavy'), (pair->'light')) AS sides(side)
+      WHERE jsonb_typeof(side->'restBetweenSets') = 'number';
+
+      SELECT count(*)
+      INTO total_step_count
+      FROM jsonb_array_elements(progression.body->'volumeSets') AS pair
+      CROSS JOIN LATERAL (VALUES (pair->'heavy'), (pair->'light')) AS sides(side);
+
+      IF steps_with_rest > 0 AND steps_with_rest < total_step_count THEN
+        RAISE EXCEPTION 'mixed step-level rest coverage for progression %', progression.id;
       END IF;
 
       SELECT COALESCE(

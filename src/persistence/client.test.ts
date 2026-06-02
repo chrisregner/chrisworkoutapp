@@ -549,4 +549,105 @@ describe('runMigrations', () => {
       light: { sets: 5, quantifierValue: 8, resistanceSource: [], restBetweenSets: 120 },
     }])
   })
+
+  it('leaves heavyLight progression without restBetweenSets when no step-level rests exist', async () => {
+    const db = await makeVersion5Db()
+    await db.query(
+      `INSERT INTO progression_defs (id, body)
+       VALUES ('00000000-0000-4000-8000-000000000003',
+               '{"kind":"heavyLight","plannedSets":[3,5],"plannedReps":[3,8],"volumeSets":[{
+                  "heavy":{"sets":3,"quantifierValue":3,"resistanceSource":[]},
+                  "light":{"sets":5,"quantifierValue":8,"resistanceSource":[]}
+                }]}'::jsonb)`,
+    )
+
+    await runMigrations(db)
+
+    const row = await db.query<{ body: object }>(
+      `SELECT body FROM progression_defs WHERE id = '00000000-0000-4000-8000-000000000003'`,
+    )
+    expect(row.rows[0]!.body).toEqual({
+      kind: 'heavyLight',
+      plannedSets: [3, 5],
+      plannedReps: [3, 8],
+      volumeSets: [{
+        heavy: { sets: 3, quantifierValue: 3, resistanceSource: [] },
+        light: { sets: 5, quantifierValue: 8, resistanceSource: [] },
+      }],
+    })
+  })
+
+  it('rejects linear progression with partial step-level rest coverage', async () => {
+    const db = await makeVersion5Db()
+    await db.query(
+      `INSERT INTO progression_defs (id, body)
+       VALUES ('00000000-0000-4000-8000-000000000003',
+               '{"kind":"linear","plannedSets":[3],"plannedReps":[5,8],"volumeSets":[
+                  {"sets":3,"quantifierValue":5,"resistanceSource":[],"restBetweenSets":90},
+                  {"sets":3,"quantifierValue":8,"resistanceSource":[]}
+                ]}'::jsonb)`,
+    )
+
+    await expect(runMigrations(db)).rejects.toThrow(
+      /mixed step-level rest coverage for progression 00000000-0000-4000-8000-000000000003/,
+    )
+
+    const row = await db.query<{ body: { volumeSets: object[] } }>(
+      `SELECT body FROM progression_defs WHERE id = '00000000-0000-4000-8000-000000000003'`,
+    )
+    expect(row.rows[0]!.body.volumeSets).toEqual([
+      { sets: 3, quantifierValue: 5, resistanceSource: [], restBetweenSets: 90 },
+      { sets: 3, quantifierValue: 8, resistanceSource: [] },
+    ])
+  })
+
+  it('rejects heavyLight progression with partial step-level rest coverage', async () => {
+    const db = await makeVersion5Db()
+    await db.query(
+      `INSERT INTO progression_defs (id, body)
+       VALUES ('00000000-0000-4000-8000-000000000003',
+               '{"kind":"heavyLight","plannedSets":[3,5],"plannedReps":[3,8],"volumeSets":[
+                  {"heavy":{"sets":3,"quantifierValue":3,"resistanceSource":[],"restBetweenSets":90},
+                   "light":{"sets":5,"quantifierValue":8,"resistanceSource":[],"restBetweenSets":90}},
+                  {"heavy":{"sets":3,"quantifierValue":3,"resistanceSource":[]},
+                   "light":{"sets":5,"quantifierValue":8,"resistanceSource":[]}}
+                ]}'::jsonb)`,
+    )
+
+    await expect(runMigrations(db)).rejects.toThrow(
+      /mixed step-level rest coverage for progression 00000000-0000-4000-8000-000000000003/,
+    )
+
+    const row = await db.query<{ body: { volumeSets: object[] } }>(
+      `SELECT body FROM progression_defs WHERE id = '00000000-0000-4000-8000-000000000003'`,
+    )
+    expect(row.rows[0]!.body.volumeSets).toEqual([
+      { heavy: { sets: 3, quantifierValue: 3, resistanceSource: [], restBetweenSets: 90 }, light: { sets: 5, quantifierValue: 8, resistanceSource: [], restBetweenSets: 90 } },
+      { heavy: { sets: 3, quantifierValue: 3, resistanceSource: [] }, light: { sets: 5, quantifierValue: 8, resistanceSource: [] } },
+    ])
+  })
+
+  it('rejects heavyLight progression where only one side of a pair has step-level rest', async () => {
+    const db = await makeVersion5Db()
+    await db.query(
+      `INSERT INTO progression_defs (id, body)
+       VALUES ('00000000-0000-4000-8000-000000000003',
+               '{"kind":"heavyLight","plannedSets":[3,5],"plannedReps":[3,8],"volumeSets":[{
+                  "heavy":{"sets":3,"quantifierValue":3,"resistanceSource":[],"restBetweenSets":90},
+                  "light":{"sets":5,"quantifierValue":8,"resistanceSource":[]}
+                }]}'::jsonb)`,
+    )
+
+    await expect(runMigrations(db)).rejects.toThrow(
+      /mixed step-level rest coverage for progression 00000000-0000-4000-8000-000000000003/,
+    )
+
+    const row = await db.query<{ body: { volumeSets: object[] } }>(
+      `SELECT body FROM progression_defs WHERE id = '00000000-0000-4000-8000-000000000003'`,
+    )
+    expect(row.rows[0]!.body.volumeSets).toEqual([{
+      heavy: { sets: 3, quantifierValue: 3, resistanceSource: [], restBetweenSets: 90 },
+      light: { sets: 5, quantifierValue: 8, resistanceSource: [] },
+    }])
+  })
 })
