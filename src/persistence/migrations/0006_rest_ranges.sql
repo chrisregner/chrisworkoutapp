@@ -1,0 +1,123 @@
+-- Convert legacy scalar rests into fixed RestRange JSONB objects.
+
+UPDATE program_activity
+SET body = (body - 'durationSeconds')
+  || jsonb_build_object(
+    'range',
+    jsonb_build_object(
+      'minSeconds', body->'durationSeconds',
+      'defaultSeconds', body->'durationSeconds',
+      'maxSeconds', body->'durationSeconds'
+    )
+  )
+WHERE kind = 'rest'
+  AND jsonb_typeof(body->'durationSeconds') = 'number';
+
+UPDATE program_activity
+SET body = jsonb_set(
+  body,
+  '{fallback,restBetweenSets}',
+  jsonb_build_object(
+    'minSeconds', body#>'{fallback,restBetweenSets}',
+    'defaultSeconds', body#>'{fallback,restBetweenSets}',
+    'maxSeconds', body#>'{fallback,restBetweenSets}'
+  )
+)
+WHERE kind = 'exercise'
+  AND jsonb_typeof(body#>'{fallback,restBetweenSets}') = 'number';
+
+DO $$
+DECLARE
+  progression RECORD;
+  legacy_rest_count INTEGER;
+  legacy_rest_seconds NUMERIC;
+  cleaned_volume_sets JSONB;
+  migrated_body JSONB;
+BEGIN
+  FOR progression IN SELECT id, body FROM progression_defs LOOP
+    IF progression.body->>'kind' = 'linear' THEN
+      SELECT count(*), max(rest_seconds)
+      INTO legacy_rest_count, legacy_rest_seconds
+      FROM (
+        SELECT DISTINCT (volume_set->>'restBetweenSets')::numeric AS rest_seconds
+        FROM jsonb_array_elements(progression.body->'volumeSets') AS volume_set
+        WHERE jsonb_typeof(volume_set->'restBetweenSets') = 'number'
+      ) AS legacy_rests;
+
+      IF legacy_rest_count > 1 THEN
+        RAISE EXCEPTION 'legacy step-level rests disagree for progression %', progression.id;
+      END IF;
+
+      SELECT COALESCE(
+        jsonb_agg(volume_set - 'restBetweenSets' ORDER BY position),
+        '[]'::jsonb
+      )
+      INTO cleaned_volume_sets
+      FROM jsonb_array_elements(progression.body->'volumeSets')
+        WITH ORDINALITY AS volume_sets(volume_set, position);
+
+      migrated_body := jsonb_set(progression.body, '{volumeSets}', cleaned_volume_sets);
+      IF legacy_rest_count = 1 THEN
+        migrated_body := jsonb_set(
+          migrated_body,
+          '{restBetweenSets}',
+          jsonb_build_object(
+            'minSeconds', legacy_rest_seconds,
+            'defaultSeconds', legacy_rest_seconds,
+            'maxSeconds', legacy_rest_seconds
+          ),
+          true
+        );
+      END IF;
+
+      UPDATE progression_defs SET body = migrated_body WHERE id = progression.id;
+    ELSIF progression.body->>'kind' = 'heavyLight' THEN
+      SELECT count(*), max(rest_seconds)
+      INTO legacy_rest_count, legacy_rest_seconds
+      FROM (
+        SELECT DISTINCT (side->>'restBetweenSets')::numeric AS rest_seconds
+        FROM jsonb_array_elements(progression.body->'volumeSets') AS pair
+        CROSS JOIN LATERAL (VALUES (pair->'heavy'), (pair->'light')) AS sides(side)
+        WHERE jsonb_typeof(side->'restBetweenSets') = 'number'
+      ) AS legacy_rests;
+
+      IF legacy_rest_count > 1 THEN
+        RAISE EXCEPTION 'legacy step-level rests disagree for progression %', progression.id;
+      END IF;
+
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_set(
+            jsonb_set(pair, '{heavy}', (pair->'heavy') - 'restBetweenSets'),
+            '{light}',
+            (pair->'light') - 'restBetweenSets'
+          )
+          ORDER BY position
+        ),
+        '[]'::jsonb
+      )
+      INTO cleaned_volume_sets
+      FROM jsonb_array_elements(progression.body->'volumeSets')
+        WITH ORDINALITY AS volume_sets(pair, position);
+
+      migrated_body := jsonb_set(progression.body, '{volumeSets}', cleaned_volume_sets);
+      IF legacy_rest_count = 1 THEN
+        migrated_body := jsonb_set(
+          migrated_body,
+          '{restBetweenSets}',
+          jsonb_build_object(
+            'shared',
+            jsonb_build_object(
+              'minSeconds', legacy_rest_seconds,
+              'defaultSeconds', legacy_rest_seconds,
+              'maxSeconds', legacy_rest_seconds
+            )
+          ),
+          true
+        );
+      END IF;
+
+      UPDATE progression_defs SET body = migrated_body WHERE id = progression.id;
+    END IF;
+  END LOOP;
+END $$;
