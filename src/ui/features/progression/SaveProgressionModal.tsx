@@ -4,6 +4,7 @@ import type { ExerciseDef, ProgressionDef } from '../../../domain'
 import { ChipList } from './ChipList'
 import { DeleteProgressionModal } from './DeleteProgressionModal'
 import { ProgressionGrid } from './ProgressionGrid'
+import { ProgressionRestFieldset } from './ProgressionRestFieldset'
 import { ResistanceFieldset } from './ResistanceFieldset'
 import { SaveProgressionTitle } from './SaveProgressionTitle'
 import { SortPriorityControl } from './SortPriorityControl'
@@ -139,6 +140,15 @@ export function SaveProgressionModal({ opened, onClose, exercise, progression, k
         <Fieldset legend="Row / column sort priority">
           <SortPriorityControl sortOrder={sortOrder} onChange={setSortOrder} readOnly={readOnly} />
         </Fieldset>
+
+        <ProgressionRestFieldset
+          kind={form.kind}
+          readOnly={readOnly}
+          linearRestBetweenSets={form.linearRestBetweenSets}
+          setLinearRestBetweenSets={form.setLinearRestBetweenSets}
+          heavyLightRestBetweenSets={form.heavyLightRestBetweenSets}
+          setHeavyLightRestBetweenSets={form.setHeavyLightRestBetweenSets}
+        />
 
         <Divider label="Progression grid" labelPosition="left" />
 

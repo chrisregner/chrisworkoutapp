@@ -71,6 +71,16 @@
 //   pending-heavy state clears (cell-validity filter)
 // - opening an existing HeavyLight progression on combinable equipment
 //   renders both halves with H1/L1 labels and no Save (view mode)
+//
+// Rest ranges
+// - linear rest can be added, set-all from default, removed, and persisted
+// - invalid revealed linear rest disables Save and shows an inline error
+// - reopening a saved linear progression restores its rest range
+// - heavy/light rest can be added with shared values and optional overrides
+// - a new heavy/light override copies the current shared range
+// - heavy/light overrides and the whole rest section can be removed
+// - saving heavy/light rest emits numeric shared and override ranges
+// - reopening a saved heavy/light progression restores shared and override ranges
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { describe, it, expect } from 'vitest'
@@ -1486,5 +1496,191 @@ describe('SaveProgressionModal', () => {
     ).toBeInTheDocument()
     // View mode: no Save button.
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
+
+  // ── Rest ranges ───────────────────────────────────────────────────────────
+
+  it('adds, sets all, removes, and persists linear rest between sets', async () => {
+    const { db, seed } = await seedFixtures()
+    const { user } = await renderWithProviders(
+      <ModalHarness exercise={seed.exerciseBodyweight} />,
+      { db },
+    )
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+
+    await user.type(await screen.findByLabelText('Name'), 'Linear Rest')
+    await addChip(user, /^sets$/i, 3)
+    await addChip(user, /^reps$/i, 5)
+    await user.click((await screen.findAllByRole('button', { name: /^Unloaded, 3 sets, 5 reps/i }))[0]!)
+
+    await user.click(screen.getByRole('button', { name: 'Add rest between sets' }))
+    await user.type(screen.getByLabelText('Rest Default'), '90')
+    await user.click(screen.getByRole('button', { name: 'Rest Set all from default' }))
+    expect(screen.getByLabelText('Rest Min')).toHaveValue('90')
+    expect(screen.getByLabelText('Rest Max')).toHaveValue('90')
+
+    await user.click(screen.getByRole('button', { name: 'Remove rest between sets' }))
+    expect(screen.queryByLabelText('Rest Min')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Add rest between sets' }))
+    await user.type(screen.getByLabelText('Rest Min'), '60')
+    await user.type(screen.getByLabelText('Rest Default'), '90')
+    await user.type(screen.getByLabelText('Rest Max'), '120')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(screen.queryByText('Add Progression')).not.toBeInTheDocument()
+    })
+    const persisted = await seed.service.listProgressionsByExercise(seed.exerciseBodyweight.id as string)
+    const body = persisted[0]!.body
+    if (body.kind !== 'linear') throw new Error('expected linear')
+    expect(body.restBetweenSets).toEqual({ minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 })
+  })
+
+  it('disables Save and shows an inline error while revealed linear rest is invalid', async () => {
+    const { db, seed } = await seedFixtures()
+    const { user } = await renderWithProviders(
+      <ModalHarness exercise={seed.exerciseBodyweight} />,
+      { db },
+    )
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+
+    await user.type(await screen.findByLabelText('Name'), 'Invalid Rest')
+    await addChip(user, /^sets$/i, 3)
+    await addChip(user, /^reps$/i, 5)
+    await user.click((await screen.findAllByRole('button', { name: /^Unloaded, 3 sets, 5 reps/i }))[0]!)
+    await user.click(screen.getByRole('button', { name: 'Add rest between sets' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Min must be a positive integer')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('restores saved linear rest when reopened', async () => {
+    const { db, seed } = await seedFixtures()
+    const created = await seed.service.createProgression({
+      name: 'Linear Rest Reopen',
+      exerciseId: seed.exerciseBodyweight.id as string,
+      body: {
+        kind: 'linear',
+        volumeSets: [{ sets: 3, quantifierValue: 5, resistanceSource: [] }],
+        plannedSets: [3],
+        plannedReps: [5],
+        restBetweenSets: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+      },
+    })
+    const { user } = await renderWithProviders(
+      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      { db },
+    )
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+
+    expect(await screen.findByLabelText('Rest Min')).toHaveValue('60')
+    expect(screen.getByLabelText('Rest Default')).toHaveValue('90')
+    expect(screen.getByLabelText('Rest Max')).toHaveValue('120')
+  })
+
+  it('adds heavy/light overrides by copying shared rest and removes overrides independently', async () => {
+    const { db, seed } = await seedFixtures()
+    const { user } = await renderWithProviders(
+      <ModalHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
+      { db },
+    )
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+
+    await user.click(screen.getByRole('button', { name: 'Add rest between sets' }))
+    await user.type(screen.getByLabelText('Shared rest Min'), '60')
+    await user.type(screen.getByLabelText('Shared rest Default'), '90')
+    await user.type(screen.getByLabelText('Shared rest Max'), '120')
+    await user.click(screen.getByRole('button', { name: 'Add Heavy override' }))
+
+    expect(screen.getByLabelText('Heavy override Min')).toHaveValue('60')
+    expect(screen.getByLabelText('Heavy override Default')).toHaveValue('90')
+    expect(screen.getByLabelText('Heavy override Max')).toHaveValue('120')
+
+    await user.click(screen.getByRole('button', { name: 'Add Light override' }))
+    expect(screen.getByLabelText('Light override Default')).toHaveValue('90')
+    await user.click(screen.getByRole('button', { name: 'Remove Heavy override' }))
+    expect(screen.queryByLabelText('Heavy override Min')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Light override Min')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Remove rest between sets' }))
+    expect(screen.queryByLabelText('Shared rest Min')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Light override Min')).not.toBeInTheDocument()
+  })
+
+  it('persists heavy/light shared rest and overrides as numeric ranges', async () => {
+    const { db, seed } = await seedFixtures()
+    const { user } = await renderWithProviders(
+      <ModalHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
+      { db },
+    )
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+
+    await user.type(await screen.findByLabelText('Name'), 'HL Rest')
+    await addChip(user, /^sets$/i, 3)
+    await addChip(user, /^reps$/i, 5)
+    await addChip(user, /^reps$/i, 10)
+    await user.click(await screen.findByRole('button', { name: /^16kg, 3 sets, 5 reps,/i }))
+    await user.click(await screen.findByRole('button', { name: /^12kg, 3 sets, 10 reps,/i }))
+
+    await user.click(screen.getByRole('button', { name: 'Add rest between sets' }))
+    await user.type(screen.getByLabelText('Shared rest Min'), '60')
+    await user.type(screen.getByLabelText('Shared rest Default'), '90')
+    await user.type(screen.getByLabelText('Shared rest Max'), '120')
+    await user.click(screen.getByRole('button', { name: 'Add Heavy override' }))
+    await user.clear(screen.getByLabelText('Heavy override Default'))
+    await user.type(screen.getByLabelText('Heavy override Default'), '120')
+    await user.clear(screen.getByLabelText('Heavy override Max'))
+    await user.type(screen.getByLabelText('Heavy override Max'), '150')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(screen.queryByText(/add heavy\/light progression/i)).not.toBeInTheDocument()
+    })
+    const persisted = await seed.service.listProgressionsByExercise(seed.exerciseFixed.id as string)
+    const body = persisted[0]!.body
+    if (body.kind !== 'heavyLight') throw new Error('expected heavyLight')
+    expect(body.restBetweenSets).toEqual({
+      shared: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+      heavy: { minSeconds: 60, defaultSeconds: 120, maxSeconds: 150 },
+    })
+  })
+
+  it('restores saved heavy/light shared rest and overrides when reopened', async () => {
+    const { db, seed } = await seedFixtures()
+    const piece16 = seed.equipmentFixed.pieces.find(p => (p.resistance as number) === 16)!
+    const piece12 = seed.equipmentFixed.pieces.find(p => (p.resistance as number) === 12)!
+    const created = await seed.service.createProgression({
+      name: 'HL Rest Reopen',
+      exerciseId: seed.exerciseFixed.id as string,
+      body: {
+        kind: 'heavyLight',
+        volumeSets: [{
+          heavy: {
+            sets: 3, quantifierValue: 5,
+            resistanceSource: [{ piece: { pieceId: piece16.id as string, resistance: 16, totalQuantity: 1 }, quantityUsed: 1 }],
+          },
+          light: {
+            sets: 3, quantifierValue: 10,
+            resistanceSource: [{ piece: { pieceId: piece12.id as string, resistance: 12, totalQuantity: 1 }, quantityUsed: 1 }],
+          },
+        }],
+        plannedSets: [3],
+        plannedReps: [5, 10],
+        restBetweenSets: {
+          shared: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+          heavy: { minSeconds: 90, defaultSeconds: 120, maxSeconds: 150 },
+        },
+      },
+    })
+    const { user } = await renderWithProviders(
+      <ModalHarness exercise={seed.exerciseFixed} progression={created} />,
+      { db },
+    )
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+
+    expect(await screen.findByLabelText('Shared rest Default')).toHaveValue('90')
+    expect(screen.getByLabelText('Heavy override Default')).toHaveValue('120')
+    expect(screen.queryByLabelText('Light override Default')).not.toBeInTheDocument()
   })
 })

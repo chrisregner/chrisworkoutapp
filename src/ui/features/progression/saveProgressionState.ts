@@ -1,4 +1,5 @@
-import type { EquipmentDef, ExerciseDef, ProgressionDef, VolumeSet, VolumeSetInput } from '../../../domain'
+import type { EquipmentDef, ExerciseDef, ProgressionDef, RestRange, VolumeSet, VolumeSetInput } from '../../../domain'
+import type { RestRangeFormValue } from '../../components/RestRangeEditor'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -20,10 +21,21 @@ export type ResistanceConfig = {
 }
 
 export type HeavyLightPair = { heavy: string; light: string }
+export type OptionalRestRangeForm = RestRangeFormValue | null
+export type HeavyLightRestForm = {
+  shared: RestRangeFormValue
+  heavy: OptionalRestRangeForm
+  light: OptionalRestRangeForm
+} | null
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
 export const UNLOADED_CONFIG_ID = 'unloaded'
+export const EMPTY_REST_RANGE: RestRangeFormValue = {
+  minSeconds: '',
+  defaultSeconds: '',
+  maxSeconds: '',
+}
 
 export const DEFAULT_SORT: [SortEntry, SortEntry, SortEntry] = [
   { column: 'resistance', direction: 'asc' },
@@ -150,6 +162,14 @@ function derivePairs(
   }))
 }
 
+function restRangeToFormValue(restRange: RestRange): RestRangeFormValue {
+  return {
+    minSeconds: String(restRange.minSeconds),
+    defaultSeconds: String(restRange.defaultSeconds),
+    maxSeconds: String(restRange.maxSeconds),
+  }
+}
+
 export type InitialFormState = {
   kind: ProgressionKind
   name: string
@@ -160,6 +180,8 @@ export type InitialFormState = {
   pairs: HeavyLightPair[]
   pendingHeavy: string | null
   sortOrder: [SortEntry, SortEntry, SortEntry]
+  linearRestBetweenSets: OptionalRestRangeForm
+  heavyLightRestBetweenSets: HeavyLightRestForm
 }
 
 export function buildInitialState(
@@ -187,6 +209,20 @@ export function buildInitialState(
       pairs,
       pendingHeavy: null,
       sortOrder: DEFAULT_SORT,
+      linearRestBetweenSets: progression.body.kind === 'linear' && progression.body.restBetweenSets
+        ? restRangeToFormValue(progression.body.restBetweenSets)
+        : null,
+      heavyLightRestBetweenSets: progression.body.kind === 'heavyLight' && progression.body.restBetweenSets
+        ? {
+            shared: restRangeToFormValue(progression.body.restBetweenSets.shared),
+            heavy: progression.body.restBetweenSets.heavy
+              ? restRangeToFormValue(progression.body.restBetweenSets.heavy)
+              : null,
+            light: progression.body.restBetweenSets.light
+              ? restRangeToFormValue(progression.body.restBetweenSets.light)
+              : null,
+          }
+        : null,
     }
   }
 
@@ -221,5 +257,7 @@ export function buildInitialState(
     pairs: [],
     pendingHeavy: null,
     sortOrder: DEFAULT_SORT,
+    linearRestBetweenSets: null,
+    heavyLightRestBetweenSets: null,
   }
 }
