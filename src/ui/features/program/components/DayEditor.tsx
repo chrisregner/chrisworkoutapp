@@ -106,6 +106,7 @@ export function DayEditor({
         <ActivityEditor
           key={act._key}
           activity={act}
+          activityLabel={`Activity ${i + 1}`}
           isFirst={i === 0}
           isLast={i === day.activities.length - 1}
           onChange={updated => updateActivity(i, updated)}
