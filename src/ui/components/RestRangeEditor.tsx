@@ -36,7 +36,13 @@ export function RestRangeEditor({ value, onChange, labelPrefix }: Props) {
 
   return (
     <Stack gap="xs">
-      <Group grow role="group" aria-describedby={describedBy} aria-invalid={!!error}>
+      <Group
+        grow
+        role="group"
+        aria-label={labelPrefix ? `${labelPrefix} rest range` : 'Rest range'}
+        aria-describedby={describedBy}
+        aria-invalid={!!error}
+      >
         <NumberInput
           label={label('Min')}
           min={1}

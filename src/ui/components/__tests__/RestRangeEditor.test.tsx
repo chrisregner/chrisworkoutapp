@@ -74,8 +74,8 @@ describe('RestRangeEditor', () => {
     const error = screen.getByRole('alert')
     expect(error).toHaveTextContent('Min must be less than or equal to default')
     expect(screen.getByLabelText('Min')).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByRole('group')).toHaveAttribute('aria-describedby', error.id)
-    expect(screen.getByRole('group')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('group', { name: 'Rest range' })).toHaveAttribute('aria-describedby', error.id)
+    expect(screen.getByRole('group', { name: 'Rest range' })).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('label prefixes distinguish multiple editors inputs and set-all buttons', () => {
@@ -88,6 +88,8 @@ describe('RestRangeEditor', () => {
 
     expect(screen.getByLabelText('Warmup Min')).toBeInTheDocument()
     expect(screen.getByLabelText('Working Min')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Warmup rest range' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Working rest range' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Warmup Set all from default' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Working Set all from default' })).toBeInTheDocument()
   })
