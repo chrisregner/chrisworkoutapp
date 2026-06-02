@@ -84,6 +84,18 @@ BEGIN
         RAISE EXCEPTION 'legacy step-level rest must be numeric for progression %', progression.id;
       END IF;
 
+      IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(progression.body->'volumeSets') AS volume_set
+        WHERE jsonb_typeof(volume_set->'restBetweenSets') = 'number'
+          AND (
+            (volume_set->>'restBetweenSets')::numeric < 1
+            OR (volume_set->>'restBetweenSets')::numeric <> trunc((volume_set->>'restBetweenSets')::numeric)
+          )
+      ) THEN
+        RAISE EXCEPTION 'legacy step-level rest must be a positive integer for progression %', progression.id;
+      END IF;
+
       SELECT count(*), max(rest_seconds)
       INTO legacy_rest_count, legacy_rest_seconds
       FROM (
@@ -128,6 +140,19 @@ BEGIN
           AND jsonb_typeof(side->'restBetweenSets') <> 'number'
       ) THEN
         RAISE EXCEPTION 'legacy step-level rest must be numeric for progression %', progression.id;
+      END IF;
+
+      IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(progression.body->'volumeSets') AS pair
+        CROSS JOIN LATERAL (VALUES (pair->'heavy'), (pair->'light')) AS sides(side)
+        WHERE jsonb_typeof(side->'restBetweenSets') = 'number'
+          AND (
+            (side->>'restBetweenSets')::numeric < 1
+            OR (side->>'restBetweenSets')::numeric <> trunc((side->>'restBetweenSets')::numeric)
+          )
+      ) THEN
+        RAISE EXCEPTION 'legacy step-level rest must be a positive integer for progression %', progression.id;
       END IF;
 
       SELECT count(*), max(rest_seconds)
