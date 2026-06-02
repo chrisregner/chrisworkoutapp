@@ -1,0 +1,4 @@
+interface:
+  display_name: "chrisworkoutapp Worktrees"
+  short_description: "Initialize isolated project worktrees"
+  default_prompt: "Use $chrisworkoutapp-worktrees to create and initialize an isolated linked worktree for this repository."

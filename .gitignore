@@ -6,6 +6,8 @@ dist/
 *.log
 .vite/
 *.tsbuildinfo
+.env.local
+.worktrees/
 
 # Playwright MCP
 .playwright-mcp/

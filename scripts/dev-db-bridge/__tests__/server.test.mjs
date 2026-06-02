@@ -232,6 +232,23 @@ describe('createDevDbBridgeServer', () => {
     browser.close()
   })
 
+  it('derives trusted local browser origins from the configured app port', async () => {
+    const server = await startServer({ appPort: 5183 })
+    const browser = await connectBrowser(server, { origin: 'http://127.0.0.1:5183' })
+    browser.once('message', raw => {
+      const request = JSON.parse(raw.toString())
+      browser.send(JSON.stringify({ type: 'result', requestId: request.requestId, statements: [] }))
+    })
+
+    const response = await postSql(server, 'SELECT 1', {
+      'content-type': 'application/json',
+      origin: 'http://localhost:5183',
+    })
+
+    assert.equal(response.status, 200)
+    browser.close()
+  })
+
   it('rejects malformed CLI request bodies', async () => {
     const server = await startServer()
     const response = await fetch(`${server.httpUrl}/sql`, {

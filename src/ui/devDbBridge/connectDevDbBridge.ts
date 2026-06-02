@@ -32,8 +32,7 @@ type Socket = {
 
 const reconnectDelayMs = 50
 const maxReconnectAttempts = 3
-// Port must match BRIDGE_PORT in scripts/dev-db-bridge/config.mjs
-const bridgePort = 5174
+const bridgePort = import.meta.env.DEV_DB_BRIDGE_PORT
 
 export function connectDevDbBridge({
   client,

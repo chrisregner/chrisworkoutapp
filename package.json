@@ -13,7 +13,8 @@
     "test:dev-db-bridge": "node --test scripts/dev-db-bridge/__tests__/*.test.mjs",
     "db:generate": "drizzle-kit generate",
     "db:sql": "node scripts/dev-db-bridge/cli.mjs sql",
-    "db:exec": "node scripts/dev-db-bridge/cli.mjs exec"
+    "db:exec": "node scripts/dev-db-bridge/cli.mjs exec",
+    "worktree:init": "node scripts/worktree-init.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.2.17",

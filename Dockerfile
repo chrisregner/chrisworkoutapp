@@ -9,6 +9,6 @@ RUN pnpm install --frozen-lockfile || pnpm install
 
 COPY . .
 
-EXPOSE 5173
+EXPOSE 5173 5174
 
 CMD ["pnpm", "dev"]

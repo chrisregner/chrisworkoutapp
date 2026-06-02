@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
-import { BRIDGE_PORT } from './config.mjs'
+import { devInstanceConfig } from './config.mjs'
 
-const BRIDGE_SQL_URL = `http://127.0.0.1:${BRIDGE_PORT}/sql`
+const BRIDGE_SQL_URL = `http://127.0.0.1:${devInstanceConfig.bridgePort}/sql`
 const INVALID_RESPONSE = 'Live database bridge returned an invalid response. Restart `pnpm dev` and retry.\n'
 const DUPLICATE_COLUMNS = 'Live database bridge returned duplicate column names. Alias duplicate columns and retry.\n'
 

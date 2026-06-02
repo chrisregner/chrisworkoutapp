@@ -1,14 +1,19 @@
+name: ${COMPOSE_PROJECT_NAME:-chrisworkoutapp}
+
 services:
   web:
     build: .
-    container_name: chrisworkoutapp-web
     ports:
-      - "5173:5173"
+      - "${DEV_APP_PORT:-5173}:${DEV_APP_PORT:-5173}"
+      - "127.0.0.1:${DEV_DB_BRIDGE_PORT:-5174}:${DEV_DB_BRIDGE_PORT:-5174}"
     volumes:
       - .:/app
       - node_modules:/app/node_modules
     environment:
       - CHOKIDAR_USEPOLLING=true
+      - DEV_APP_PORT=${DEV_APP_PORT:-5173}
+      - DEV_DB_BRIDGE_PORT=${DEV_DB_BRIDGE_PORT:-5174}
+      - DEV_DB_BRIDGE_HOST=0.0.0.0
     command: pnpm dev
 
 volumes:

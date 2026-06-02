@@ -2,13 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
-import { BRIDGE_PORT } from './config.mjs'
+import { devInstanceConfig } from './config.mjs'
 
-const DEFAULT_HOST = '127.0.0.1'
-const DEFAULT_PORT = BRIDGE_PORT
 const DEFAULT_TIMEOUT_MS = 10_000
 const MAX_REQUEST_BODY_BYTES = 64 * 1024
-const TRUSTED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173'])
 
 function json(response, status, body) {
   response.writeHead(status, { 'content-type': 'application/json' })
@@ -19,15 +16,17 @@ function errorBody(code, message) {
   return { error: { code, message } }
 }
 
-function isTrustedOrigin(origin) {
-  return origin === undefined || TRUSTED_ORIGINS.has(origin)
+function isTrustedOrigin(origin, trustedOrigins) {
+  return origin === undefined || trustedOrigins.has(origin)
 }
 
 export function createDevDbBridgeServer({
-  host = DEFAULT_HOST,
-  port = DEFAULT_PORT,
+  host = devInstanceConfig.bridgeHost,
+  port = devInstanceConfig.bridgePort,
+  appPort = devInstanceConfig.appPort,
   requestTimeoutMs = DEFAULT_TIMEOUT_MS,
 } = {}) {
+  const trustedOrigins = new Set([`http://localhost:${appPort}`, `http://127.0.0.1:${appPort}`])
   let browser = null
   const pending = new Map()
   const sockets = new Set()
@@ -41,7 +40,7 @@ export function createDevDbBridgeServer({
       json(response, 400, errorBody('INVALID_REQUEST', 'Expected content-type application/json.'))
       return
     }
-    if (!isTrustedOrigin(request.headers.origin)) {
+    if (!isTrustedOrigin(request.headers.origin, trustedOrigins)) {
       json(response, 400, errorBody('INVALID_REQUEST', 'Request origin is not trusted.'))
       return
     }
@@ -87,7 +86,7 @@ export function createDevDbBridgeServer({
   })
 
   httpServer.on('upgrade', (request, socket, head) => {
-    if (request.url !== '/browser' || !isTrustedOrigin(request.headers.origin)) {
+    if (request.url !== '/browser' || !isTrustedOrigin(request.headers.origin, trustedOrigins)) {
       socket.destroy()
       return
     }
@@ -176,7 +175,7 @@ export function createDevDbBridgeServer({
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const server = createDevDbBridgeServer()
   await server.listen()
-  console.log('Live PGLite development bridge listening on http://127.0.0.1:5174')
+  console.log(`Live PGLite development bridge listening on ${server.httpUrl}`)
   const shutdown = async () => {
     await server.close()
     process.exit(0)
