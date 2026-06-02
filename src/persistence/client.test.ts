@@ -325,6 +325,11 @@ describe('runMigrations', () => {
   it('rejects conflicting legacy progression rests transactionally', async () => {
     const db = await makeVersion5Db()
     await db.query(
+      `INSERT INTO program_activity (id, kind, body)
+       VALUES ('00000000-0000-4000-8000-000000000001', 'rest',
+               '{"kind":"rest","durationSeconds":90}'::jsonb)`,
+    )
+    await db.query(
       `INSERT INTO progression_defs (id, body)
        VALUES ('00000000-0000-4000-8000-000000000003',
                '{"kind":"linear","plannedSets":[3],"plannedReps":[5,8],"volumeSets":[
@@ -348,5 +353,55 @@ describe('runMigrations', () => {
       { sets: 3, quantifierValue: 5, resistanceSource: [], restBetweenSets: 60 },
       { sets: 3, quantifierValue: 8, resistanceSource: [], restBetweenSets: 90 },
     ])
+    const activity = await db.query<{ body: object }>(
+      `SELECT body FROM program_activity WHERE id = '00000000-0000-4000-8000-000000000001'`,
+    )
+    expect(activity.rows[0]!.body).toEqual({ kind: 'rest', durationSeconds: 90 })
+  })
+
+  it('rejects malformed non-numeric legacy progression rest instead of erasing it', async () => {
+    const db = await makeVersion5Db()
+    await db.query(
+      `INSERT INTO progression_defs (id, body)
+       VALUES ('00000000-0000-4000-8000-000000000003',
+               '{"kind":"linear","plannedSets":[3],"plannedReps":[5],"volumeSets":[
+                  {"sets":3,"quantifierValue":5,"resistanceSource":[],"restBetweenSets":"ninety"}
+                ]}'::jsonb)`,
+    )
+
+    await expect(runMigrations(db)).rejects.toThrow(
+      /legacy step-level rest must be numeric for progression 00000000-0000-4000-8000-000000000003/,
+    )
+
+    const row = await db.query<{ body: { volumeSets: object[] } }>(
+      `SELECT body FROM progression_defs WHERE id = '00000000-0000-4000-8000-000000000003'`,
+    )
+    expect(row.rows[0]!.body.volumeSets).toEqual([
+      { sets: 3, quantifierValue: 5, resistanceSource: [], restBetweenSets: 'ninety' },
+    ])
+  })
+
+  it('rejects disagreeing heavyLight legacy side rests', async () => {
+    const db = await makeVersion5Db()
+    await db.query(
+      `INSERT INTO progression_defs (id, body)
+       VALUES ('00000000-0000-4000-8000-000000000003',
+               '{"kind":"heavyLight","plannedSets":[3,5],"plannedReps":[3,8],"volumeSets":[{
+                  "heavy":{"sets":3,"quantifierValue":3,"resistanceSource":[],"restBetweenSets":90},
+                  "light":{"sets":5,"quantifierValue":8,"resistanceSource":[],"restBetweenSets":120}
+                }]}'::jsonb)`,
+    )
+
+    await expect(runMigrations(db)).rejects.toThrow(
+      /legacy step-level rests disagree for progression 00000000-0000-4000-8000-000000000003/,
+    )
+
+    const row = await db.query<{ body: { volumeSets: object[] } }>(
+      `SELECT body FROM progression_defs WHERE id = '00000000-0000-4000-8000-000000000003'`,
+    )
+    expect(row.rows[0]!.body.volumeSets).toEqual([{
+      heavy: { sets: 3, quantifierValue: 3, resistanceSource: [], restBetweenSets: 90 },
+      light: { sets: 5, quantifierValue: 8, resistanceSource: [], restBetweenSets: 120 },
+    }])
   })
 })

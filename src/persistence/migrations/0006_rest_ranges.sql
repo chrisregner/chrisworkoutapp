@@ -36,6 +36,15 @@ DECLARE
 BEGIN
   FOR progression IN SELECT id, body FROM progression_defs LOOP
     IF progression.body->>'kind' = 'linear' THEN
+      IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(progression.body->'volumeSets') AS volume_set
+        WHERE volume_set ? 'restBetweenSets'
+          AND jsonb_typeof(volume_set->'restBetweenSets') <> 'number'
+      ) THEN
+        RAISE EXCEPTION 'legacy step-level rest must be numeric for progression %', progression.id;
+      END IF;
+
       SELECT count(*), max(rest_seconds)
       INTO legacy_rest_count, legacy_rest_seconds
       FROM (
@@ -72,6 +81,16 @@ BEGIN
 
       UPDATE progression_defs SET body = migrated_body WHERE id = progression.id;
     ELSIF progression.body->>'kind' = 'heavyLight' THEN
+      IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(progression.body->'volumeSets') AS pair
+        CROSS JOIN LATERAL (VALUES (pair->'heavy'), (pair->'light')) AS sides(side)
+        WHERE side ? 'restBetweenSets'
+          AND jsonb_typeof(side->'restBetweenSets') <> 'number'
+      ) THEN
+        RAISE EXCEPTION 'legacy step-level rest must be numeric for progression %', progression.id;
+      END IF;
+
       SELECT count(*), max(rest_seconds)
       INTO legacy_rest_count, legacy_rest_seconds
       FROM (
