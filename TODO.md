@@ -1,5 +1,13 @@
 # TODO
 
+- make Development SQL bridge active less obstrusive
+- test rest between periods PR and merge
+- refactor design
+  - stack navigation, not nested cards
+- architectural audit and reflection
+- goal 3
+
+---
 
 ## Goal 1: Strength Training Progression Definition
 - [x] Goal

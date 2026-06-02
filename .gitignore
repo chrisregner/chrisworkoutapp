@@ -10,3 +10,6 @@ dist/
 # Playwright MCP
 .playwright-mcp/
 *.png
+
+# Superpowers
+.superpowers/brainstorm/
