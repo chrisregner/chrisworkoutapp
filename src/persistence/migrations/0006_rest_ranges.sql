@@ -1,5 +1,44 @@
 -- Convert legacy scalar rests into fixed RestRange JSONB objects.
 
+DO $$
+DECLARE
+  invalid_activity_id UUID;
+BEGIN
+  SELECT id
+  INTO invalid_activity_id
+  FROM program_activity
+  WHERE kind = 'rest'
+    AND body ? 'durationSeconds'
+    AND CASE jsonb_typeof(body->'durationSeconds')
+      WHEN 'number' THEN
+        (body->>'durationSeconds')::numeric < 1
+        OR (body->>'durationSeconds')::numeric <> trunc((body->>'durationSeconds')::numeric)
+      ELSE true
+    END
+  LIMIT 1;
+
+  IF invalid_activity_id IS NOT NULL THEN
+    RAISE EXCEPTION 'legacy positional rest durationSeconds must be a positive integer for program activity %', invalid_activity_id;
+  END IF;
+
+  SELECT id
+  INTO invalid_activity_id
+  FROM program_activity
+  WHERE kind = 'exercise'
+    AND body#>'{fallback,restBetweenSets}' IS NOT NULL
+    AND CASE jsonb_typeof(body#>'{fallback,restBetweenSets}')
+      WHEN 'number' THEN
+        (body#>>'{fallback,restBetweenSets}')::numeric < 1
+        OR (body#>>'{fallback,restBetweenSets}')::numeric <> trunc((body#>>'{fallback,restBetweenSets}')::numeric)
+      ELSE true
+    END
+  LIMIT 1;
+
+  IF invalid_activity_id IS NOT NULL THEN
+    RAISE EXCEPTION 'legacy freestyle fallback restBetweenSets must be a positive integer for program activity %', invalid_activity_id;
+  END IF;
+END $$;
+
 UPDATE program_activity
 SET body = (body - 'durationSeconds')
   || jsonb_build_object(

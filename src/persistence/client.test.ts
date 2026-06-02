@@ -264,6 +264,66 @@ describe('runMigrations', () => {
     })
   })
 
+  it.each([
+    { label: 'malformed string', durationSeconds: 'ninety' },
+    { label: 'non-positive number', durationSeconds: 0 },
+    { label: 'non-integer number', durationSeconds: 1.5 },
+  ])('rejects positional rest $label transactionally', async ({ durationSeconds }) => {
+    const db = await makeVersion5Db()
+    const body = { kind: 'rest', durationSeconds }
+    await db.query(
+      `INSERT INTO program_activity (id, kind, body)
+       VALUES ('00000000-0000-4000-8000-000000000001', 'rest', $1::jsonb)`,
+      [JSON.stringify(body)],
+    )
+
+    await expect(runMigrations(db)).rejects.toThrow(
+      /legacy positional rest durationSeconds must be a positive integer/,
+    )
+
+    const versions = await db.query<{ version: number }>(
+      'SELECT version FROM schema_version ORDER BY version',
+    )
+    expect(versions.rows).toEqual(VERSION_5_ROWS.map(({ version }) => ({ version })))
+    const row = await db.query<{ body: object }>(
+      `SELECT body FROM program_activity WHERE id = '00000000-0000-4000-8000-000000000001'`,
+    )
+    expect(row.rows[0]!.body).toEqual(body)
+  })
+
+  it.each([
+    { label: 'malformed string', restBetweenSets: 'ninety' },
+    { label: 'non-positive number', restBetweenSets: 0 },
+    { label: 'non-integer number', restBetweenSets: 1.5 },
+  ])('rejects freestyle fallback rest $label transactionally', async ({ restBetweenSets }) => {
+    const db = await makeVersion5Db()
+    const positionalBody = { kind: 'rest', durationSeconds: 90 }
+    const freestyleBody = {
+      kind: 'exercise',
+      exerciseId: '00000000-0000-4000-8000-000000000002',
+      fallback: { sets: 3, quantifierValue: 8, restBetweenSets },
+    }
+    await db.query(
+      `INSERT INTO program_activity (id, kind, body)
+       VALUES ('00000000-0000-4000-8000-000000000001', 'rest', $1::jsonb),
+              ('00000000-0000-4000-8000-000000000002', 'exercise', $2::jsonb)`,
+      [JSON.stringify(positionalBody), JSON.stringify(freestyleBody)],
+    )
+
+    await expect(runMigrations(db)).rejects.toThrow(
+      /legacy freestyle fallback restBetweenSets must be a positive integer/,
+    )
+
+    const versions = await db.query<{ version: number }>(
+      'SELECT version FROM schema_version ORDER BY version',
+    )
+    expect(versions.rows).toEqual(VERSION_5_ROWS.map(({ version }) => ({ version })))
+    const rows = await db.query<{ body: object }>(
+      'SELECT body FROM program_activity ORDER BY id',
+    )
+    expect(rows.rows.map(row => row.body)).toEqual([positionalBody, freestyleBody])
+  })
+
   it('collapses agreeing linear step rests to a body-level fixed range', async () => {
     const db = await makeVersion5Db()
     await db.query(
