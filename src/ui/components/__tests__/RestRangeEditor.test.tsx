@@ -1,13 +1,15 @@
 // RestRangeEditor behavior inventory
 //
-// - editing each field emits the updated controlled form value
-// - clicking "Set all from default" copies the current default into all fields
-// - an invalid field ordering renders the inline validation error
+// - editing each field rerenders the controlled input with the updated value
+// - clicking "Set all from default" rerenders all fields with the current default
+// - an invalid field ordering renders an accessible inline validation error
+// - label prefixes distinguish multiple editors' inputs and set-all buttons
 
 import { MantineProvider } from '@mantine/core'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
+import { describe, expect, it } from 'vitest'
 import {
   RestRangeEditor,
   restRangeFormError,
@@ -20,19 +22,29 @@ const VALID_VALUE: RestRangeFormValue = {
   maxSeconds: '120',
 }
 
-function renderEditor(value: RestRangeFormValue = VALID_VALUE) {
-  const onChange = vi.fn()
+function StatefulEditor({
+  initialValue = VALID_VALUE,
+  labelPrefix,
+}: {
+  initialValue?: RestRangeFormValue
+  labelPrefix?: string
+}) {
+  const [value, setValue] = useState(initialValue)
+  return <RestRangeEditor value={value} onChange={setValue} labelPrefix={labelPrefix} />
+}
+
+function renderEditor(initialValue: RestRangeFormValue = VALID_VALUE) {
   render(
     <MantineProvider>
-      <RestRangeEditor value={value} onChange={onChange} />
+      <StatefulEditor initialValue={initialValue} />
     </MantineProvider>,
   )
-  return { onChange, user: userEvent.setup() }
+  return userEvent.setup()
 }
 
 describe('RestRangeEditor', () => {
-  it('editing each field emits the updated controlled form value', async () => {
-    const { onChange, user } = renderEditor()
+  it('editing each field rerenders the controlled input with the updated value', async () => {
+    const user = renderEditor()
 
     await user.clear(screen.getByLabelText('Min'))
     await user.type(screen.getByLabelText('Min'), '45')
@@ -41,27 +53,43 @@ describe('RestRangeEditor', () => {
     await user.clear(screen.getByLabelText('Max'))
     await user.type(screen.getByLabelText('Max'), '105')
 
-    expect(onChange).toHaveBeenCalledWith({ ...VALID_VALUE, minSeconds: '45' })
-    expect(onChange).toHaveBeenCalledWith({ ...VALID_VALUE, defaultSeconds: '75' })
-    expect(onChange).toHaveBeenCalledWith({ ...VALID_VALUE, maxSeconds: '105' })
+    expect(screen.getByLabelText('Min')).toHaveValue('45')
+    expect(screen.getByLabelText('Default')).toHaveValue('75')
+    expect(screen.getByLabelText('Max')).toHaveValue('105')
   })
 
-  it('clicking set all from default copies the current default into all fields', async () => {
-    const { onChange, user } = renderEditor()
+  it('clicking set all from default rerenders all fields with the current default', async () => {
+    const user = renderEditor()
 
     await user.click(screen.getByRole('button', { name: 'Set all from default' }))
 
-    expect(onChange).toHaveBeenCalledWith({
-      minSeconds: '90',
-      defaultSeconds: '90',
-      maxSeconds: '90',
-    })
+    expect(screen.getByLabelText('Min')).toHaveValue('90')
+    expect(screen.getByLabelText('Default')).toHaveValue('90')
+    expect(screen.getByLabelText('Max')).toHaveValue('90')
   })
 
-  it('an invalid field ordering renders the inline validation error', () => {
+  it('an invalid field ordering renders an accessible inline validation error', () => {
     renderEditor({ minSeconds: '100', defaultSeconds: '90', maxSeconds: '120' })
 
-    expect(screen.getByText('Min must be less than or equal to default')).toBeInTheDocument()
+    const error = screen.getByRole('alert')
+    expect(error).toHaveTextContent('Min must be less than or equal to default')
+    expect(screen.getByLabelText('Min')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('group')).toHaveAttribute('aria-describedby', error.id)
+    expect(screen.getByRole('group')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('label prefixes distinguish multiple editors inputs and set-all buttons', () => {
+    render(
+      <MantineProvider>
+        <StatefulEditor labelPrefix="Warmup" />
+        <StatefulEditor labelPrefix="Working" />
+      </MantineProvider>,
+    )
+
+    expect(screen.getByLabelText('Warmup Min')).toBeInTheDocument()
+    expect(screen.getByLabelText('Working Min')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Warmup Set all from default' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Working Set all from default' })).toBeInTheDocument()
   })
 })
 

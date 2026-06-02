@@ -1,4 +1,5 @@
 import { Button, Group, NumberInput, Stack, Text } from '@mantine/core'
+import { useId } from 'react'
 
 export type RestRangeFormValue = {
   minSeconds: string
@@ -29,15 +30,20 @@ type Props = {
 
 export function RestRangeEditor({ value, onChange, labelPrefix }: Props) {
   const error = restRangeFormError(value)
+  const errorId = useId()
   const label = (field: string) => (labelPrefix ? `${labelPrefix} ${field}` : field)
+  const describedBy = error ? errorId : undefined
 
   return (
     <Stack gap="xs">
-      <Group grow>
+      <Group grow role="group" aria-describedby={describedBy} aria-invalid={!!error}>
         <NumberInput
           label={label('Min')}
           min={1}
           step={1}
+          allowDecimal={false}
+          allowNegative={false}
+          error={!!error}
           value={value.minSeconds}
           onChange={minSeconds => onChange({ ...value, minSeconds: String(minSeconds) })}
         />
@@ -45,6 +51,9 @@ export function RestRangeEditor({ value, onChange, labelPrefix }: Props) {
           label={label('Default')}
           min={1}
           step={1}
+          allowDecimal={false}
+          allowNegative={false}
+          error={!!error}
           value={value.defaultSeconds}
           onChange={defaultSeconds => onChange({ ...value, defaultSeconds: String(defaultSeconds) })}
         />
@@ -52,12 +61,16 @@ export function RestRangeEditor({ value, onChange, labelPrefix }: Props) {
           label={label('Max')}
           min={1}
           step={1}
+          allowDecimal={false}
+          allowNegative={false}
+          error={!!error}
           value={value.maxSeconds}
           onChange={maxSeconds => onChange({ ...value, maxSeconds: String(maxSeconds) })}
         />
       </Group>
-      {error && <Text c="red">{error}</Text>}
+      {error && <Text id={errorId} role="alert" c="red">{error}</Text>}
       <Button
+        aria-label={labelPrefix ? `${labelPrefix} Set all from default` : undefined}
         onClick={() =>
           onChange({
             minSeconds: value.defaultSeconds,
