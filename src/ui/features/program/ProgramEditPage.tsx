@@ -211,6 +211,7 @@ function ProgramEditForm({ existing }: { existing?: ProgramDef }) {
             key={mc.id}
             mc={mc}
             mcLabel={mc.label || `Microcycle ${i + 1}`}
+            microcycleContext={`Microcycle ${i + 1}`}
             isFirst={i === 0}
             isLast={i === form.microcycles.length - 1}
             onChange={updated => updateMicrocycle(i, updated)}

@@ -8,6 +8,7 @@
  * - Validation: invalid freestyle rest ordering disables Create program.
  * - Persistence boundary: saved positional and freestyle rest ranges reopen with their values.
  * - Accessibility: multiple range editors have activity-scoped labels and buttons.
+ * - Accessibility: repeated activity indexes in different days have unique full-form labels.
  * - Edit persistence: editing saved ranges and saving persists the updated values.
  * - Edit persistence: removing optional freestyle rest and saving keeps it removed.
  * - Inversion: copied activities do not alias nested rest range form values.
@@ -81,6 +82,48 @@ async function seedProgramWithRanges(db: Awaited<ReturnType<typeof makeTestDb>>)
   })
 }
 
+async function seedProgramWithCrossDayRests(db: Awaited<ReturnType<typeof makeTestDb>>) {
+  const exercise = await seedExercise(db)
+  return new ProgramAuthoringService(db).createProgram({
+    name: 'Cross Day Rests',
+    microcycles: [
+      {
+        id: crypto.randomUUID(),
+        days: [
+          {
+            id: crypto.randomUUID(),
+            activities: [
+              {
+                kind: 'rest',
+                range: { minSeconds: 30, defaultSeconds: 45, maxSeconds: 60 },
+              },
+              {
+                kind: 'exercise',
+                exerciseId: exercise.id,
+                fallback: { sets: 3, quantifierValue: 8 },
+              },
+            ],
+          },
+          {
+            id: crypto.randomUUID(),
+            activities: [
+              {
+                kind: 'rest',
+                range: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+              },
+              {
+                kind: 'exercise',
+                exerciseId: exercise.id,
+                fallback: { sets: 3, quantifierValue: 8 },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+}
+
 async function renderNewProgram() {
   const db = await makeTestDb()
   await seedExercise(db)
@@ -103,51 +146,51 @@ describe('ProgramEditPage', () => {
 
     await user.click(screen.getByRole('button', { name: /^add rest$/i }))
 
-    expect(screen.getByLabelText('Activity 2 positional rest Min')).toHaveValue('60')
-    expect(screen.getByLabelText('Activity 2 positional rest Default')).toHaveValue('60')
-    expect(screen.getByLabelText('Activity 2 positional rest Max')).toHaveValue('60')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Min')).toHaveValue('60')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default')).toHaveValue('60')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Max')).toHaveValue('60')
   })
 
   it('edits positional rest and sets all values from default', async () => {
     const { user } = await renderNewProgram()
     await user.click(screen.getByRole('button', { name: /^add rest$/i }))
 
-    await user.clear(screen.getByLabelText('Activity 2 positional rest Min'))
-    await user.type(screen.getByLabelText('Activity 2 positional rest Min'), '30')
-    await user.clear(screen.getByLabelText('Activity 2 positional rest Default'))
-    await user.type(screen.getByLabelText('Activity 2 positional rest Default'), '90')
-    await user.clear(screen.getByLabelText('Activity 2 positional rest Max'))
-    await user.type(screen.getByLabelText('Activity 2 positional rest Max'), '120')
-    await user.click(screen.getByRole('button', { name: 'Activity 2 positional rest Set all from default' }))
+    await user.clear(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Min'))
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Min'), '30')
+    await user.clear(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default'))
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default'), '90')
+    await user.clear(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Max'))
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Max'), '120')
+    await user.click(screen.getByRole('button', { name: 'Microcycle 1 Day 1 Activity 2 positional rest Set all from default' }))
 
-    expect(screen.getByLabelText('Activity 2 positional rest Min')).toHaveValue('90')
-    expect(screen.getByLabelText('Activity 2 positional rest Default')).toHaveValue('90')
-    expect(screen.getByLabelText('Activity 2 positional rest Max')).toHaveValue('90')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Min')).toHaveValue('90')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default')).toHaveValue('90')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Max')).toHaveValue('90')
   })
 
   it('reveals and removes freestyle rest fields', async () => {
     const { user } = await renderNewProgram()
     await choosePress(user)
 
-    expect(screen.queryByLabelText('Activity 1 freestyle rest Min')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Min')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /add rest between sets/i }))
 
-    expect(screen.getByLabelText('Activity 1 freestyle rest Min')).toHaveValue('')
-    expect(screen.getByLabelText('Activity 1 freestyle rest Default')).toHaveValue('')
-    expect(screen.getByLabelText('Activity 1 freestyle rest Max')).toHaveValue('')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Min')).toHaveValue('')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Default')).toHaveValue('')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Max')).toHaveValue('')
 
     await user.click(screen.getByRole('button', { name: /remove rest/i }))
-    expect(screen.queryByLabelText('Activity 1 freestyle rest Min')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Min')).not.toBeInTheDocument()
   })
 
   it('disables Create program for invalid positional rest ordering', async () => {
     const { user } = await renderNewProgram()
     await fillCreateBasics(user)
     await user.click(screen.getByRole('button', { name: /^add rest$/i }))
-    await user.clear(screen.getByLabelText('Activity 2 positional rest Min'))
-    await user.type(screen.getByLabelText('Activity 2 positional rest Min'), '90')
-    await user.clear(screen.getByLabelText('Activity 2 positional rest Default'))
-    await user.type(screen.getByLabelText('Activity 2 positional rest Default'), '60')
+    await user.clear(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Min'))
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Min'), '90')
+    await user.clear(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default'))
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default'), '60')
 
     expect(screen.getByRole('button', { name: /create program/i })).toBeDisabled()
   })
@@ -156,9 +199,9 @@ describe('ProgramEditPage', () => {
     const { user } = await renderNewProgram()
     await fillCreateBasics(user)
     await user.click(screen.getByRole('button', { name: /add rest between sets/i }))
-    await user.type(screen.getByLabelText('Activity 1 freestyle rest Min'), '90')
-    await user.type(screen.getByLabelText('Activity 1 freestyle rest Default'), '60')
-    await user.type(screen.getByLabelText('Activity 1 freestyle rest Max'), '120')
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Min'), '90')
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Default'), '60')
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Max'), '120')
 
     expect(screen.getByRole('button', { name: /create program/i })).toBeDisabled()
   })
@@ -171,17 +214,17 @@ describe('ProgramEditPage', () => {
     await fillCreateBasics(user)
 
     await user.click(screen.getByRole('button', { name: /^add rest$/i }))
-    await user.clear(screen.getByLabelText('Activity 2 positional rest Min'))
-    await user.type(screen.getByLabelText('Activity 2 positional rest Min'), '30')
-    await user.clear(screen.getByLabelText('Activity 2 positional rest Default'))
-    await user.type(screen.getByLabelText('Activity 2 positional rest Default'), '45')
-    await user.clear(screen.getByLabelText('Activity 2 positional rest Max'))
-    await user.type(screen.getByLabelText('Activity 2 positional rest Max'), '60')
+    await user.clear(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Min'))
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Min'), '30')
+    await user.clear(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default'))
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default'), '45')
+    await user.clear(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Max'))
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Max'), '60')
 
     await user.click(screen.getByRole('button', { name: /add rest between sets/i }))
-    await user.type(screen.getByLabelText('Activity 1 freestyle rest Min'), '90')
-    await user.type(screen.getByLabelText('Activity 1 freestyle rest Default'), '120')
-    await user.type(screen.getByLabelText('Activity 1 freestyle rest Max'), '150')
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Min'), '90')
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Default'), '120')
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Max'), '150')
     await user.click(screen.getByRole('button', { name: /create program/i }))
     expect(await screen.findByText('Programs list')).toBeInTheDocument()
 
@@ -190,12 +233,12 @@ describe('ProgramEditPage', () => {
     rendered.unmount()
     await renderWithProviders(programRoutes(), { db, route: `/programs/${saved.id}/edit` })
 
-    expect(await screen.findByLabelText('Activity 2 positional rest Min')).toHaveValue('30')
-    expect(screen.getByLabelText('Activity 2 positional rest Default')).toHaveValue('45')
-    expect(screen.getByLabelText('Activity 2 positional rest Max')).toHaveValue('60')
-    expect(screen.getByLabelText('Activity 1 freestyle rest Min')).toHaveValue('90')
-    expect(screen.getByLabelText('Activity 1 freestyle rest Default')).toHaveValue('120')
-    expect(screen.getByLabelText('Activity 1 freestyle rest Max')).toHaveValue('150')
+    expect(await screen.findByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Min')).toHaveValue('30')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default')).toHaveValue('45')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Max')).toHaveValue('60')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Min')).toHaveValue('90')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Default')).toHaveValue('120')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Max')).toHaveValue('150')
   })
 
   it('gives multiple range editors unique activity-scoped labels and buttons', async () => {
@@ -205,12 +248,23 @@ describe('ProgramEditPage', () => {
     await user.click(screen.getByRole('button', { name: /^add rest$/i }))
     await user.click(screen.getByRole('button', { name: /^add rest$/i }))
 
-    expect(screen.getByLabelText('Activity 1 freestyle rest Min')).toBeInTheDocument()
-    expect(screen.getByLabelText('Activity 2 positional rest Min')).toBeInTheDocument()
-    expect(screen.getByLabelText('Activity 3 positional rest Min')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Activity 1 freestyle rest Set all from default' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Activity 2 positional rest Set all from default' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Activity 3 positional rest Set all from default' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Min')).toBeInTheDocument()
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Min')).toBeInTheDocument()
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 3 positional rest Min')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Microcycle 1 Day 1 Activity 1 freestyle rest Set all from default' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Microcycle 1 Day 1 Activity 2 positional rest Set all from default' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Microcycle 1 Day 1 Activity 3 positional rest Set all from default' })).toBeInTheDocument()
+  })
+
+  it('gives repeated activity indexes in different days unique full-form labels and buttons', async () => {
+    const db = await makeTestDb()
+    const program = await seedProgramWithCrossDayRests(db)
+    await renderWithProviders(programRoutes(), { db, route: `/programs/${program.id}/edit` })
+
+    expect(await screen.findByLabelText('Microcycle 1 Day 1 Activity 1 positional rest Min')).toHaveValue('30')
+    expect(screen.getByLabelText('Microcycle 1 Day 2 Activity 1 positional rest Min')).toHaveValue('60')
+    expect(screen.getByRole('button', { name: 'Microcycle 1 Day 1 Activity 1 positional rest Set all from default' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Microcycle 1 Day 2 Activity 1 positional rest Set all from default' })).toBeInTheDocument()
   })
 
   it('persists edited positional and freestyle ranges after Save changes', async () => {
@@ -219,17 +273,17 @@ describe('ProgramEditPage', () => {
     const rendered = await renderWithProviders(programRoutes(), { db, route: `/programs/${program.id}/edit` })
     const { user } = rendered
 
-    await user.clear(await screen.findByLabelText('Activity 2 positional rest Default'))
-    await user.type(screen.getByLabelText('Activity 2 positional rest Default'), '50')
-    await user.clear(screen.getByLabelText('Activity 1 freestyle rest Default'))
-    await user.type(screen.getByLabelText('Activity 1 freestyle rest Default'), '130')
+    await user.clear(await screen.findByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default'))
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default'), '50')
+    await user.clear(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Default'))
+    await user.type(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Default'), '130')
     await user.click(screen.getByRole('button', { name: /save changes/i }))
     expect(await screen.findByText('Programs list')).toBeInTheDocument()
 
     rendered.unmount()
     await renderWithProviders(programRoutes(), { db, route: `/programs/${program.id}/edit` })
-    expect(await screen.findByLabelText('Activity 2 positional rest Default')).toHaveValue('50')
-    expect(screen.getByLabelText('Activity 1 freestyle rest Default')).toHaveValue('130')
+    expect(await screen.findByLabelText('Microcycle 1 Day 1 Activity 2 positional rest Default')).toHaveValue('50')
+    expect(screen.getByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Default')).toHaveValue('130')
   })
 
   it('persists removal of optional freestyle rest after Save changes', async () => {
@@ -245,7 +299,7 @@ describe('ProgramEditPage', () => {
     rendered.unmount()
     await renderWithProviders(programRoutes(), { db, route: `/programs/${program.id}/edit` })
     expect(await screen.findByRole('button', { name: /add rest between sets/i })).toBeInTheDocument()
-    expect(screen.queryByLabelText('Activity 1 freestyle rest Min')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Min')).not.toBeInTheDocument()
   })
 
   it('clones nested ranges when inverting activities', () => {

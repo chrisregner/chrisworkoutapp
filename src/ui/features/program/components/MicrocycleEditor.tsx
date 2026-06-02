@@ -17,6 +17,7 @@ import { defaultDay, invertDayForm } from '../programFormTypes'
 type Props = {
   mc: MicrocycleForm
   mcLabel: string
+  microcycleContext: string
   isFirst: boolean
   isLast: boolean
   onChange: (updated: MicrocycleForm) => void
@@ -29,6 +30,7 @@ type Props = {
 export function MicrocycleEditor({
   mc,
   mcLabel,
+  microcycleContext,
   isFirst,
   isLast,
   onChange,
@@ -117,6 +119,7 @@ export function MicrocycleEditor({
               key={day.id}
               day={day}
               dayLabel={`Day ${i + 1}`}
+              dayContext={`${microcycleContext} Day ${i + 1}`}
               isFirst={i === 0}
               isLast={i === mc.days.length - 1}
               onChange={updated => updateDay(i, updated)}

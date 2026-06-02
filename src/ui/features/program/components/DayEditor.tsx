@@ -15,6 +15,7 @@ import { defaultExerciseActivity, defaultRestActivity } from '../programFormType
 type Props = {
   day: DayForm
   dayLabel: string
+  dayContext: string
   isFirst: boolean
   isLast: boolean
   onChange: (updated: DayForm) => void
@@ -27,6 +28,7 @@ type Props = {
 export function DayEditor({
   day,
   dayLabel,
+  dayContext,
   isFirst,
   isLast,
   onChange,
@@ -106,7 +108,7 @@ export function DayEditor({
         <ActivityEditor
           key={act._key}
           activity={act}
-          activityLabel={`Activity ${i + 1}`}
+          activityLabel={`${dayContext} Activity ${i + 1}`}
           isFirst={i === 0}
           isLast={i === day.activities.length - 1}
           onChange={updated => updateActivity(i, updated)}
