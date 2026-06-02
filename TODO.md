@@ -1,10 +1,14 @@
 # TODO
 
+- write exercise definitions
+- cleanup rest range worktree handling
+- exporting/importing data
 - make Development SQL bridge active less obstrusive
 - test rest between periods PR and merge
 - refactor design
   - stack navigation, not nested cards
 - architectural audit and reflection
+- establish worktree handling?
 - goal 3
 
 ---
