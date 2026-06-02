@@ -71,6 +71,7 @@ describe('progression.repo', () => {
         ],
         plannedSets: [3],
         plannedReps: [5],
+        restBetweenSets: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
       },
     })
     await saveProgressionDef(db, prog)
@@ -88,10 +89,37 @@ describe('progression.repo', () => {
       expect(found!.body.volumeSets[0]!.resistanceSource[0]!.piece.pieceId).toBe(
         equipment.pieces[2]!.id,
       )
+      expect(found!.body.restBetweenSets).toEqual({
+        minSeconds: 60,
+        defaultSeconds: 90,
+        maxSeconds: 120,
+      })
     }
   })
 
-  it('round-trips a heavyLight progression', async () => {
+  it.each([
+    {
+      label: 'shared-only rest',
+      restBetweenSets: {
+        shared: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+      },
+    },
+    {
+      label: 'one rest override',
+      restBetweenSets: {
+        shared: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+        heavy: { minSeconds: 120, defaultSeconds: 150, maxSeconds: 180 },
+      },
+    },
+    {
+      label: 'two rest overrides',
+      restBetweenSets: {
+        shared: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+        heavy: { minSeconds: 120, defaultSeconds: 150, maxSeconds: 180 },
+        light: { minSeconds: 30, defaultSeconds: 45, maxSeconds: 60 },
+      },
+    },
+  ])('round-trips a heavyLight progression with $label', async ({ restBetweenSets }) => {
     const db = await makeTestDb()
     const { equipment, exercise } = await persistGraph(db)
 
@@ -117,6 +145,7 @@ describe('progression.repo', () => {
         ],
         plannedSets: [3, 5],
         plannedReps: [3, 8],
+        restBetweenSets,
       },
     })
     await saveProgressionDef(db, prog)
@@ -128,6 +157,7 @@ describe('progression.repo', () => {
       expect(found!.body.volumeSets).toHaveLength(1)
       expect(found!.body.volumeSets[0]!.heavy.sets).toBe(3)
       expect(found!.body.volumeSets[0]!.light.sets).toBe(5)
+      expect(found!.body.restBetweenSets).toEqual(restBetweenSets)
     }
   })
 

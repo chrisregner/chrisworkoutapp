@@ -29,6 +29,18 @@ export const volumeSetSchema = z.object({
   ),
 })
 
+export const restRangeSchema = z.object({
+  minSeconds: z.number(),
+  defaultSeconds: z.number(),
+  maxSeconds: z.number(),
+})
+
+const heavyLightRestSchema = z.object({
+  shared: restRangeSchema,
+  heavy: restRangeSchema.optional(),
+  light: restRangeSchema.optional(),
+})
+
 // `volumeSets` non-empty IS a shape concern: makeProgressionDef throws an
 // InvariantViolationError on empty arrays, so leaving it would let bad data
 // flow further than necessary, but the smart ctor still catches it. We keep
@@ -44,6 +56,7 @@ export const progressionBodySchema = z.discriminatedUnion('kind', [
     volumeSets: z.array(volumeSetSchema).min(1),
     plannedSets: z.array(z.number()).min(1),
     plannedReps: z.array(z.number()).min(1),
+    restBetweenSets: restRangeSchema.optional(),
   }),
   z.object({
     kind: z.literal('heavyLight'),
@@ -52,6 +65,7 @@ export const progressionBodySchema = z.discriminatedUnion('kind', [
       .min(1),
     plannedSets: z.array(z.number()).min(1),
     plannedReps: z.array(z.number()).min(1),
+    restBetweenSets: heavyLightRestSchema.optional(),
   }),
 ])
 
@@ -120,7 +134,7 @@ export const progressionViewStateRowSchema = z.object({
 export const programActivityBodySchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('rest'),
-    durationSeconds: z.number(),
+    range: restRangeSchema,
     label: z.string().optional(),
   }),
   z.object({
@@ -133,7 +147,7 @@ export const programActivityBodySchema = z.discriminatedUnion('kind', [
       .object({
         sets: z.number(),
         quantifierValue: z.number(),
-        restBetweenSets: z.number().optional(),
+        restBetweenSets: restRangeSchema.optional(),
       })
       .optional(),
   }),

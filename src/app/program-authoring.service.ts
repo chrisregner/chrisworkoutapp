@@ -14,6 +14,7 @@ import {
   type ProgramDefInput,
   type ExerciseDef,
   type ProgressionDef,
+  type RestRangeInput,
   type SlotRole,
 } from '../domain'
 import { newId } from '../shared'
@@ -23,7 +24,7 @@ import { newId } from '../shared'
 
 export type RestPeriodServiceInput = {
   kind: 'rest'
-  durationSeconds: number
+  range: RestRangeInput
   label?: string
 }
 
@@ -36,7 +37,7 @@ export type ExerciseSlotServiceInput = {
   fallback?: {
     sets: number
     quantifierValue: number
-    restBetweenSets?: number
+    restBetweenSets?: RestRangeInput
   }
 }
 

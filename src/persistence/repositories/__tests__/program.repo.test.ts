@@ -202,7 +202,11 @@ describe('program.repo', () => {
               id: newId(),
               label: 'Heavy Day',
               activities: [
-                { kind: 'rest', durationSeconds: 60, label: 'Warmup rest' },
+                {
+                  kind: 'rest',
+                  range: { minSeconds: 45, defaultSeconds: 60, maxSeconds: 90 },
+                  label: 'Warmup rest',
+                },
                 {
                   kind: 'exercise',
                   exercise: hlProg.exercise,
@@ -246,7 +250,11 @@ describe('program.repo', () => {
     expect(heavyDay.activities).toHaveLength(2)
     expect(heavyDay.activities[0]!.kind).toBe('rest')
     if (heavyDay.activities[0]!.kind === 'rest') {
-      expect(heavyDay.activities[0]!.durationSeconds).toBe(60)
+      expect(heavyDay.activities[0]!.range).toEqual({
+        minSeconds: 45,
+        defaultSeconds: 60,
+        maxSeconds: 90,
+      })
       expect(heavyDay.activities[0]!.label).toBe('Warmup rest')
     }
     const heavySlot = heavyDay.activities[1]!
@@ -278,7 +286,11 @@ describe('program.repo', () => {
                 {
                   kind: 'exercise',
                   exercise,
-                  fallback: { sets: 4, quantifierValue: 8, restBetweenSets: 90 },
+                  fallback: {
+                    sets: 4,
+                    quantifierValue: 8,
+                    restBetweenSets: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+                  },
                 },
               ],
             },
@@ -291,7 +303,11 @@ describe('program.repo', () => {
     const found = await getProgramDef(db, program.id as string)
     const act = found!.microcycles[0]!.days[0]!.activities[0]!
     if (act.kind === 'exercise') {
-      expect(act.fallback!.restBetweenSets).toBe(90)
+      expect(act.fallback!.restBetweenSets).toEqual({
+        minSeconds: 60,
+        defaultSeconds: 90,
+        maxSeconds: 120,
+      })
     }
   })
 

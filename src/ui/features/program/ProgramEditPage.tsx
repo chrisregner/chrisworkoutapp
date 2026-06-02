@@ -1,8 +1,12 @@
 import { Alert, Button, Container, Group, Loader, Stack, TextInput, Title } from '@mantine/core'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import type { ProgramDef, SlotRole } from '../../../domain'
+import type { ProgramDef, RestRange, RestRangeInput, SlotRole } from '../../../domain'
 import type { ActivityServiceInput, ProgramServiceInput } from '../../../app'
+import {
+  restRangeFormError,
+  type RestRangeFormValue,
+} from '../../components/RestRangeEditor'
 import { useProgramDetail, useCreateProgram, useUpdateProgram } from './usePrograms'
 import { MicrocycleEditor } from './components/MicrocycleEditor'
 import type { ProgramForm, MicrocycleForm, ActivityForm } from './programFormTypes'
@@ -13,6 +17,22 @@ import {
 } from './programFormTypes'
 
 // Convert a saved ProgramDef back into editable form state
+function restRangeToForm(range: RestRange): RestRangeFormValue {
+  return {
+    minSeconds: String(range.minSeconds),
+    defaultSeconds: String(range.defaultSeconds),
+    maxSeconds: String(range.maxSeconds),
+  }
+}
+
+function restRangeToServiceInput(range: RestRangeFormValue): RestRangeInput {
+  return {
+    minSeconds: Number(range.minSeconds),
+    defaultSeconds: Number(range.defaultSeconds),
+    maxSeconds: Number(range.maxSeconds),
+  }
+}
+
 function programDefToForm(p: ProgramDef): ProgramForm {
   return {
     name: p.name,
@@ -27,7 +47,7 @@ function programDefToForm(p: ProgramDef): ProgramForm {
             return {
               _key: `rest-${i}`,
               kind: 'rest',
-              durationSeconds: String(act.durationSeconds),
+              range: restRangeToForm(act.range),
               label: act.label ?? '',
             }
           }
@@ -41,8 +61,8 @@ function programDefToForm(p: ProgramDef): ProgramForm {
             fallbackSets: act.fallback ? String(act.fallback.sets) : '',
             fallbackQuantifierValue: act.fallback ? String(act.fallback.quantifierValue) : '',
             fallbackRestBetweenSets: act.fallback?.restBetweenSets
-              ? String(act.fallback.restBetweenSets)
-              : '',
+              ? restRangeToForm(act.fallback.restBetweenSets)
+              : null,
           }
         }),
       })),
@@ -54,7 +74,7 @@ function activityFormToServiceInput(act: ActivityForm): ActivityServiceInput {
   if (act.kind === 'rest') {
     return {
       kind: 'rest',
-      durationSeconds: Number(act.durationSeconds),
+      range: restRangeToServiceInput(act.range),
       label: act.label || undefined,
     }
   }
@@ -69,7 +89,7 @@ function activityFormToServiceInput(act: ActivityForm): ActivityServiceInput {
           sets: Number(act.fallbackSets),
           quantifierValue: Number(act.fallbackQuantifierValue),
           restBetweenSets: act.fallbackRestBetweenSets
-            ? Number(act.fallbackRestBetweenSets)
+            ? restRangeToServiceInput(act.fallbackRestBetweenSets)
             : undefined,
         }
       : undefined,
@@ -83,10 +103,14 @@ function isFormValid(form: ProgramForm): boolean {
       const hasExercise = day.activities.some(a => a.kind === 'exercise')
       if (!hasExercise) return false
       return day.activities.every(act => {
-        if (act.kind === 'rest') return !!act.durationSeconds
+        if (act.kind === 'rest') return !restRangeFormError(act.range)
         if (!act.exerciseId) return false
         if (!act.progressionId) {
-          return !!act.fallbackSets && !!act.fallbackQuantifierValue
+          return (
+            !!act.fallbackSets &&
+            !!act.fallbackQuantifierValue &&
+            (!act.fallbackRestBetweenSets || !restRangeFormError(act.fallbackRestBetweenSets))
+          )
         }
         return true
       })
@@ -187,6 +211,7 @@ function ProgramEditForm({ existing }: { existing?: ProgramDef }) {
             key={mc.id}
             mc={mc}
             mcLabel={mc.label || `Microcycle ${i + 1}`}
+            microcycleContext={`Microcycle ${i + 1}`}
             isFirst={i === 0}
             isLast={i === form.microcycles.length - 1}
             onChange={updated => updateMicrocycle(i, updated)}

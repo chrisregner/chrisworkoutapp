@@ -68,18 +68,32 @@ export type VolumeSetPersisted = {
   resistanceSource: { piece: EquipmentPieceSnapshotPersisted; quantityUsed: number }[]
 }
 
+export type RestRangePersisted = {
+  minSeconds: number
+  defaultSeconds: number
+  maxSeconds: number
+}
+
+export type HeavyLightRestPersisted = {
+  shared: RestRangePersisted
+  heavy?: RestRangePersisted
+  light?: RestRangePersisted
+}
+
 export type ProgressionBodyPersisted =
   | {
       kind: 'linear'
       volumeSets: VolumeSetPersisted[]
       plannedSets: number[]
       plannedReps: number[]
+      restBetweenSets?: RestRangePersisted
     }
   | {
       kind: 'heavyLight'
       volumeSets: { heavy: VolumeSetPersisted; light: VolumeSetPersisted }[]
       plannedSets: number[]
       plannedReps: number[]
+      restBetweenSets?: HeavyLightRestPersisted
     }
 
 /** Presentation-only: sort order applied to a progression's grid view. */
@@ -119,7 +133,7 @@ export const progressionViewState = pgTable('progression_view_state', {
 export type ProgramActivityBodyPersisted =
   | {
       kind: 'rest'
-      durationSeconds: number
+      range: RestRangePersisted
       label?: string
     }
   | {
@@ -131,7 +145,7 @@ export type ProgramActivityBodyPersisted =
       fallback?: {
         sets: number
         quantifierValue: number
-        restBetweenSets?: number
+        restBetweenSets?: RestRangePersisted
       }
     }
 

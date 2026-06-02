@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { ExerciseDef, ProgressionBodyInput, ProgressionDef, VolumeSetInput } from '../../../domain'
+import { restRangeFormError, type RestRangeFormValue } from '../../components/RestRangeEditor'
 import {
   buildInitialState,
   cellIdFor,
+  type HeavyLightRestForm,
   type HeavyLightPair,
+  type OptionalRestRangeForm,
   type ProgressionKind,
   type ResistanceConfig,
   type SortEntry,
@@ -29,6 +32,12 @@ export function useSaveProgressionForm({ opened, exercise, progression, kind: ki
   const [pairs, setPairs] = useState<HeavyLightPair[]>(initial.pairs)
   const [pendingHeavy, setPendingHeavy] = useState<string | null>(initial.pendingHeavy)
   const [sortOrder, setSortOrder] = useState<[SortEntry, SortEntry, SortEntry]>(initial.sortOrder)
+  const [linearRestBetweenSets, setLinearRestBetweenSets] = useState<OptionalRestRangeForm>(
+    initial.linearRestBetweenSets,
+  )
+  const [heavyLightRestBetweenSets, setHeavyLightRestBetweenSets] = useState<HeavyLightRestForm>(
+    initial.heavyLightRestBetweenSets,
+  )
 
   function resetToFresh() {
     const fresh = buildInitialState(exercise, progression, kindHint)
@@ -41,6 +50,8 @@ export function useSaveProgressionForm({ opened, exercise, progression, kind: ki
     setPairs(fresh.pairs)
     setPendingHeavy(fresh.pendingHeavy)
     setSortOrder(fresh.sortOrder)
+    setLinearRestBetweenSets(fresh.linearRestBetweenSets)
+    setHeavyLightRestBetweenSets(fresh.heavyLightRestBetweenSets)
   }
 
   useEffect(() => {
@@ -116,12 +127,18 @@ export function useSaveProgressionForm({ opened, exercise, progression, kind: ki
 
   function buildBody(): ProgressionBodyInput {
     const configMap = new Map(configs.map(c => [c.id, c]))
+    const numericRestRange = (value: RestRangeFormValue) => ({
+      minSeconds: Number(value.minSeconds),
+      defaultSeconds: Number(value.defaultSeconds),
+      maxSeconds: Number(value.maxSeconds),
+    })
     if (kind === 'linear') {
       return {
         kind: 'linear',
         volumeSets: selectedCells.map(cellId => volumeSetFromCell(cellId, configMap)),
         plannedSets: setsValues,
         plannedReps: repValues,
+        ...(linearRestBetweenSets ? { restBetweenSets: numericRestRange(linearRestBetweenSets) } : {}),
       }
     }
     return {
@@ -132,11 +149,31 @@ export function useSaveProgressionForm({ opened, exercise, progression, kind: ki
       })),
       plannedSets: setsValues,
       plannedReps: repValues,
+      ...(heavyLightRestBetweenSets
+        ? {
+            restBetweenSets: {
+              shared: numericRestRange(heavyLightRestBetweenSets.shared),
+              ...(heavyLightRestBetweenSets.heavy
+                ? { heavy: numericRestRange(heavyLightRestBetweenSets.heavy) }
+                : {}),
+              ...(heavyLightRestBetweenSets.light
+                ? { light: numericRestRange(heavyLightRestBetweenSets.light) }
+                : {}),
+            },
+          }
+        : {}),
     }
   }
 
   const hasSelection = kind === 'linear' ? selectedCells.length > 0 : pairs.length > 0
-  const canSave = name.trim().length > 0 && hasSelection && pendingHeavy === null
+  const linearRestValid = linearRestBetweenSets === null || !restRangeFormError(linearRestBetweenSets)
+  const heavyLightRestValid = heavyLightRestBetweenSets === null || (
+    !restRangeFormError(heavyLightRestBetweenSets.shared) &&
+    (heavyLightRestBetweenSets.heavy === null || !restRangeFormError(heavyLightRestBetweenSets.heavy)) &&
+    (heavyLightRestBetweenSets.light === null || !restRangeFormError(heavyLightRestBetweenSets.light))
+  )
+  const restValid = kind === 'linear' ? linearRestValid : heavyLightRestValid
+  const canSave = name.trim().length > 0 && hasSelection && pendingHeavy === null && restValid
 
   return {
     kind,
@@ -156,6 +193,10 @@ export function useSaveProgressionForm({ opened, exercise, progression, kind: ki
     pendingHeavy,
     sortOrder,
     setSortOrder,
+    linearRestBetweenSets,
+    setLinearRestBetweenSets,
+    heavyLightRestBetweenSets,
+    setHeavyLightRestBetweenSets,
     toggleCell,
     removePair,
     buildBody,

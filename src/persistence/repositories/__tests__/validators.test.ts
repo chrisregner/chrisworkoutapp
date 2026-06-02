@@ -3,8 +3,10 @@ import {
   equipmentDefRowSchema,
   equipmentPieceRowSchema,
   exerciseDefRowSchema,
+  programActivityBodySchema,
   progressionBodySchema,
   progressionDefRowSchema,
+  restRangeSchema,
   volumeSetSchema,
 } from '../validators'
 
@@ -20,6 +22,24 @@ import {
  */
 
 describe('validators (shape-only)', () => {
+  describe('restRangeSchema', () => {
+    it('rejects malformed shape: missing maxSeconds', () => {
+      expect(
+        restRangeSchema.safeParse({ minSeconds: 60, defaultSeconds: 90 }).success,
+      ).toBe(false)
+    })
+
+    it('ACCEPTS domain-invalid: inverted range (smart ctor enforces)', () => {
+      expect(
+        restRangeSchema.safeParse({
+          minSeconds: 120,
+          defaultSeconds: 90,
+          maxSeconds: 60,
+        }).success,
+      ).toBe(true)
+    })
+  })
+
   describe('progressionBodySchema', () => {
     it('rejects malformed shape: unknown kind', () => {
       expect(
@@ -82,6 +102,25 @@ describe('validators (shape-only)', () => {
       expect(
         progressionBodySchema.safeParse({ ...base, plannedSets: [1], plannedReps: [] }).success,
       ).toBe(false)
+    })
+
+    it('accepts heavyLight rest with shared and optional overrides', () => {
+      const result = progressionBodySchema.safeParse({
+        kind: 'heavyLight',
+        volumeSets: [
+          {
+            heavy: { sets: 1, quantifierValue: 5, resistanceSource: [] },
+            light: { sets: 3, quantifierValue: 5, resistanceSource: [] },
+          },
+        ],
+        plannedSets: [1, 3],
+        plannedReps: [5],
+        restBetweenSets: {
+          shared: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+          heavy: { minSeconds: 120, defaultSeconds: 150, maxSeconds: 180 },
+        },
+      })
+      expect(result.success).toBe(true)
     })
   })
 
@@ -163,6 +202,28 @@ describe('validators (shape-only)', () => {
         createdAt: new Date(),
       })
       expect(result.success).toBe(true)
+    })
+  })
+
+  describe('programActivityBodySchema', () => {
+    it('accepts positional and fallback rest ranges', () => {
+      expect(
+        programActivityBodySchema.safeParse({
+          kind: 'rest',
+          range: { minSeconds: 45, defaultSeconds: 60, maxSeconds: 90 },
+        }).success,
+      ).toBe(true)
+      expect(
+        programActivityBodySchema.safeParse({
+          kind: 'exercise',
+          exerciseId: '00000000-0000-4000-8000-000000000001',
+          fallback: {
+            sets: 3,
+            quantifierValue: 5,
+            restBetweenSets: { minSeconds: 60, defaultSeconds: 90, maxSeconds: 120 },
+          },
+        }).success,
+      ).toBe(true)
     })
   })
 })
