@@ -6,8 +6,8 @@
  * - when user clicks "Cancel", onClose fires and progression is NOT deleted
  * - when user clicks "Delete", progression is removed from persistence,
  *   onClose fires, and onDeleted fires
- * - when user deletes a progression with saved view state, the progression is
- *   removed and the cascaded view-state row is gone
+ * - when user deletes a progression with saved view state, reopening the same
+ *   progression id without view state shows the default sort instead of stale cached sort
  * - when delete fails (progression already gone), error alert is shown and
  *   progression remains as-is (still in count: 0)
  */
@@ -17,10 +17,11 @@ import { renderWithProviders } from '../../../testing/renderWithProviders'
 import { makeTestDb } from '../../../../persistence/testing'
 import { DefinitionsService } from '../../../../app'
 import {
-  findSortOrder,
+  saveProgressionDef,
   saveSortOrder,
-} from '../../../../persistence/repositories/progressionViewState.repo'
+} from '../../../../persistence/repositories'
 import { DeleteProgressionModal } from '../DeleteProgressionModal'
+import { SaveProgressionModal } from '../SaveProgressionModal'
 import type { ExerciseDef, ProgressionDef } from '../../../../domain'
 
 async function seedProgression(
@@ -123,22 +124,40 @@ describe('DeleteProgressionModal', () => {
     await expect.poll(() => deleted).toBe(true)
   })
 
-  it('deleting a progression with saved view state removes the progression and cascaded view-state row', async () => {
+  it('deleting a progression with saved view state clears stale cached sort for that progression id', async () => {
     const db = await makeTestDb()
     const { service, exercise, progression } = await seedProgression(db)
     await saveSortOrder(db, progression.id as string, [
-      { column: 'resistance', direction: 'desc' },
+      { column: 'reps', direction: 'desc' },
       { column: 'sets', direction: 'asc' },
-      { column: 'reps', direction: 'asc' },
+      { column: 'resistance', direction: 'desc' },
     ])
 
-    const { user } = await renderWithProviders(
+    const { user, rerender } = await renderWithProviders(
+      <SaveProgressionModal
+        opened
+        onClose={() => {}}
+        exercise={exercise}
+        progression={progression}
+      />,
+      { db },
+    )
+
+    function visibleSortColumns(): string[] {
+      const sortGroup = screen.getByRole('group', { name: /row \/ column sort priority/i })
+      return within(sortGroup)
+        .getAllByText(/^(Resistance|Sets|Reps)$/)
+        .map(el => el.textContent ?? '')
+    }
+
+    await expect.poll(visibleSortColumns).toEqual(['Reps', 'Sets', 'Resistance'])
+
+    rerender(
       <DeleteProgressionModal
         progression={progression}
         exerciseId={exercise.id as string}
         onClose={() => {}}
       />,
-      { db },
     )
 
     const dialog = await screen.findByRole('dialog', { name: /delete progression/i })
@@ -147,7 +166,19 @@ describe('DeleteProgressionModal', () => {
     await expect
       .poll(async () => (await service.listProgressionsByExercise(exercise.id as string)).length)
       .toBe(0)
-    await expect.poll(() => findSortOrder(db, progression.id as string)).toBeNull()
+
+    await saveProgressionDef(db, progression)
+
+    rerender(
+      <SaveProgressionModal
+        opened
+        onClose={() => {}}
+        exercise={exercise}
+        progression={progression}
+      />,
+    )
+
+    await expect.poll(visibleSortColumns).toEqual(['Resistance', 'Sets', 'Reps'])
   })
 
   it('shows an error alert when the delete fails (progression already removed)', async () => {
