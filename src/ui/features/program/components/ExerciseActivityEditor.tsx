@@ -7,11 +7,10 @@ import {
   Stack,
   Text,
 } from '@mantine/core'
-import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { useDefinitions } from '../../../providers/AppServicesProvider'
-import { exerciseQueries } from '../../exercise/exerciseKeys'
-import { progressionQueries } from '../../progression/progressionKeys'
+import { useExerciseList } from '../../exercise/useExerciseList'
+import { useProgressionsByExercise } from '../../progression/useProgressionsByExercise'
+import { heavyLightPickFromValue, idValue, slotRoleFromSelect } from '../../../boundaries/domainValues'
 import type { ExerciseActivityForm } from '../programFormTypes'
 import { FreestyleRestEditor } from './FreestyleRestEditor'
 
@@ -23,20 +22,16 @@ type Props = {
 }
 
 export function ExerciseActivityEditor({ activity, activityLabel, controls, onChange }: Props) {
-  const definitions = useDefinitions()
-  const { data: exercises = [] } = useQuery(exerciseQueries.list(definitions))
-  const { data: progressions = [] } = useQuery({
-    ...progressionQueries.byExercise(definitions, activity.exerciseId),
-    enabled: !!activity.exerciseId,
-  })
+  const { data: exercises = [] } = useExerciseList()
+  const { data: progressions = [] } = useProgressionsByExercise(activity.exerciseId || null)
 
-  const exerciseOptions = exercises.map(e => ({ value: e.id as string, label: e.name }))
+  const exerciseOptions = exercises.map(e => ({ value: idValue(e.id), label: e.name }))
   const progressionOptions = [
     { value: '', label: 'None (freestyle)' },
-    ...progressions.map(p => ({ value: p.id as string, label: p.name })),
+    ...progressions.map(p => ({ value: idValue(p.id), label: p.name })),
   ]
   const selectedProgression = activity.progressionId
-    ? progressions.find(p => (p.id as string) === activity.progressionId)
+    ? progressions.find(p => idValue(p.id) === activity.progressionId)
     : undefined
   const isHL = selectedProgression?.body.kind === 'heavyLight'
 
@@ -51,7 +46,7 @@ export function ExerciseActivityEditor({ activity, activityLabel, controls, onCh
 
   function handleProgressionChange(newProgressionId: string | null) {
     const progressionId = newProgressionId ?? ''
-    const progression = progressions.find(p => (p.id as string) === progressionId)
+    const progression = progressions.find(p => idValue(p.id) === progressionId)
     onChange({
       ...activity,
       progressionId,
@@ -85,7 +80,7 @@ export function ExerciseActivityEditor({ activity, activityLabel, controls, onCh
             { value: 'cooldown', label: 'Cooldown' },
           ]}
           value={activity.role}
-          onChange={role => onChange({ ...activity, role: (role ?? 'main') as typeof activity.role })}
+          onChange={role => onChange({ ...activity, role: slotRoleFromSelect(role, activity.role) })}
         />
       </Group>
 
@@ -105,7 +100,7 @@ export function ExerciseActivityEditor({ activity, activityLabel, controls, onCh
         <Radio.Group
           label="Heavy/Light pick"
           value={activity.hlPick}
-          onChange={hlPick => onChange({ ...activity, hlPick: hlPick as '' | 'heavy' | 'light' })}
+          onChange={hlPick => onChange({ ...activity, hlPick: heavyLightPickFromValue(hlPick) })}
         >
           <Group mt={4}>
             <Radio value="heavy" label="Heavy" size="xs" />

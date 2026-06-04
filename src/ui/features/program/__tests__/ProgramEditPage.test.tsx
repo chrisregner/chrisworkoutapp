@@ -11,6 +11,8 @@
  * - Accessibility: repeated activity indexes in different days have unique full-form labels.
  * - Edit persistence: editing saved ranges and saving persists the updated values.
  * - Edit persistence: removing optional freestyle rest and saving keeps it removed.
+ * - Cache invalidation: reopening an edited program under the same query client shows the saved detail.
+ * - Route safety: edit route mounted without an id shows an explicit error.
  * - Inversion: copied activities do not alias nested rest range form values.
  */
 
@@ -21,6 +23,7 @@ import { DefinitionsService, ProgramAuthoringService } from '../../../../app'
 import { makeTestDb } from '../../../../persistence/testing'
 import { renderWithProviders } from '../../../testing/renderWithProviders'
 import { ProgramEditPage, ProgramNewPage } from '../ProgramEditPage'
+import { ProgramListPage } from '../ProgramListPage'
 import {
   defaultExerciseActivity,
   defaultRestActivity,
@@ -33,6 +36,23 @@ function programRoutes() {
       <Route path="/programs/new" element={<ProgramNewPage />} />
       <Route path="/programs/:id/edit" element={<ProgramEditPage />} />
       <Route path="/programs" element={<div>Programs list</div>} />
+    </Routes>
+  )
+}
+
+function editableProgramRoutes() {
+  return (
+    <Routes>
+      <Route path="/programs" element={<ProgramListPage />} />
+      <Route path="/programs/:id/edit" element={<ProgramEditPage />} />
+    </Routes>
+  )
+}
+
+function missingProgramIdRoutes() {
+  return (
+    <Routes>
+      <Route path="/programs/edit" element={<ProgramEditPage />} />
     </Routes>
   )
 }
@@ -300,6 +320,29 @@ describe('ProgramEditPage', () => {
     await renderWithProviders(programRoutes(), { db, route: `/programs/${program.id}/edit` })
     expect(await screen.findByRole('button', { name: /add rest between sets/i })).toBeInTheDocument()
     expect(screen.queryByLabelText('Microcycle 1 Day 1 Activity 1 freestyle rest Min')).not.toBeInTheDocument()
+  })
+
+  it('reopens edited program detail from the same query client after Save changes', async () => {
+    const db = await makeTestDb()
+    const program = await seedProgramWithRanges(db)
+    const { user } = await renderWithProviders(editableProgramRoutes(), { db, route: `/programs/${program.id}/edit` })
+
+    const nameInput = await screen.findByRole('textbox', { name: /program name/i })
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Edited Cache Program')
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+
+    expect(await screen.findByText('Edited Cache Program')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^edit$/i }))
+
+    expect(await screen.findByRole('textbox', { name: /program name/i })).toHaveValue('Edited Cache Program')
+  })
+
+  it('shows an explicit error when the edit route has no program id', async () => {
+    const db = await makeTestDb()
+    await renderWithProviders(missingProgramIdRoutes(), { db, route: '/programs/edit' })
+
+    expect(await screen.findByText('Program route is missing an id')).toBeInTheDocument()
   })
 
   it('clones nested ranges when inverting activities', () => {

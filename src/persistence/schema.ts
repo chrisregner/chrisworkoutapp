@@ -11,6 +11,7 @@ import {
   check,
   unique,
 } from 'drizzle-orm/pg-core'
+import type { SortColumn, SortDirection } from '../shared/progressionViewState'
 
 export const equipmentDefs = pgTable('equipment_defs', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -46,7 +47,7 @@ export const exerciseDefs = pgTable('exercise_defs', {
   resistanceEquipmentId: uuid('resistance_equipment_id').references(() => equipmentDefs.id, {
     onDelete: 'restrict',
   }),
-  shouldCombineResistance: boolean('should_combine_resistance'),
+  shouldCombineResistance: boolean('should_combine_resistance').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -97,8 +98,6 @@ export type ProgressionBodyPersisted =
     }
 
 /** Presentation-only: sort order applied to a progression's grid view. */
-export type SortColumn = 'resistance' | 'sets' | 'reps'
-export type SortDirection = 'asc' | 'desc'
 export type SortOrderPersisted = readonly { column: SortColumn; direction: SortDirection }[]
 
 export const progressionDefs = pgTable(

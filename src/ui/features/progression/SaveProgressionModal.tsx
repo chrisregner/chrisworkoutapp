@@ -1,6 +1,7 @@
 import { ActionIcon, Alert, Button, Divider, Fieldset, Group, Modal, Stack, Text, TextInput } from '@mantine/core'
 import { useState } from 'react'
 import type { ExerciseDef, ProgressionDef } from '../../../domain'
+import { idValue } from '../../boundaries/domainValues'
 import { ChipList } from './ChipList'
 import { DeleteProgressionModal } from './DeleteProgressionModal'
 import { ProgressionGrid } from './ProgressionGrid'
@@ -53,7 +54,7 @@ export function SaveProgressionModal({ opened, onClose, exercise, progression, k
   // View-state (sort order) lives in a separate table; only saved progressions
   // can persist a sort. For unsaved progressions we fall back to the form's
   // local sortOrder state which is initialized to DEFAULT_SORT.
-  const persistedSort = useProgressionSortOrder(progression ? (progression.id as string) : null)
+  const persistedSort = useProgressionSortOrder(progression ? idValue(progression.id) : null)
   const sortOrder = progression ? persistedSort.sortOrder : form.sortOrder
   const setSortOrder = progression ? persistedSort.setSortOrder : form.setSortOrder
 
@@ -63,9 +64,9 @@ export function SaveProgressionModal({ opened, onClose, exercise, progression, k
     if (!form.canSave) return
     mutate({
       name: form.name.trim(),
-      exerciseId: exercise.id as string,
+      exerciseId: idValue(exercise.id),
       body: form.buildBody(),
-      progressionId: progression ? progression.id as string : undefined,
+      progressionId: progression ? idValue(progression.id) : undefined,
       // Sort order chosen during create is forwarded to the service so it lands
       // in progression_view_state atomically with the progression itself.
       // Updates manage sort separately via useProgressionSortOrder.
@@ -247,7 +248,7 @@ export function SaveProgressionModal({ opened, onClose, exercise, progression, k
       {progression && (
         <DeleteProgressionModal
           progression={deleteConfirmOpen ? progression : null}
-          exerciseId={exercise.id as string}
+          exerciseId={idValue(exercise.id)}
           onClose={() => setDeleteConfirmOpen(false)}
           onDeleted={onClose}
         />

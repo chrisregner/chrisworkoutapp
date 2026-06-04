@@ -52,6 +52,22 @@ async function makeVersion5Db(): Promise<PGlite> {
       name TEXT NOT NULL,
       applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    CREATE TABLE equipment_defs (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      name TEXT NOT NULL,
+      is_combinable BOOLEAN NOT NULL,
+      unit TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE exercise_defs (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      name TEXT NOT NULL,
+      description TEXT,
+      quantifier_type TEXT NOT NULL,
+      resistance_equipment_id UUID REFERENCES equipment_defs(id) ON DELETE RESTRICT,
+      should_combine_resistance BOOLEAN,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
     CREATE TABLE progression_defs (
       id UUID PRIMARY KEY,
       body JSONB NOT NULL
@@ -114,7 +130,7 @@ describe('runMigrations', () => {
     const versions = await db.query<{ version: number }>(
       'SELECT version FROM schema_version ORDER BY version',
     )
-    expect(versions.rows).toEqual([{ version: 0 }, { version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }])
+    expect(versions.rows).toEqual([{ version: 0 }, { version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }])
   })
 
   it('is idempotent', async () => {
@@ -125,7 +141,7 @@ describe('runMigrations', () => {
     const count = await db.query<{ n: number }>(
       'SELECT count(*)::int AS n FROM schema_version',
     )
-    expect(count.rows[0].n).toBe(7)
+    expect(count.rows[0].n).toBe(8)
   })
 
   it('enforces the unit CHECK', async () => {
@@ -145,7 +161,60 @@ describe('runMigrations', () => {
     const ver = await db.query<{ version: number }>(
       'SELECT version FROM schema_version ORDER BY version',
     )
-    expect(ver.rows).toEqual([{ version: 0 }, { version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }])
+    expect(ver.rows).toEqual([{ version: 0 }, { version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }])
+  })
+
+  it('migration 7 backfills should_combine_resistance and makes it non-null', async () => {
+    const db = new PGlite()
+    await db.waitReady
+    await db.exec(`
+      CREATE TABLE schema_version (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE equipment_defs (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        name TEXT NOT NULL,
+        is_combinable BOOLEAN NOT NULL,
+        unit TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE exercise_defs (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        name TEXT NOT NULL,
+        description TEXT,
+        quantifier_type TEXT NOT NULL,
+        resistance_equipment_id UUID REFERENCES equipment_defs(id) ON DELETE RESTRICT,
+        should_combine_resistance BOOLEAN,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      INSERT INTO schema_version (version, name) VALUES
+        (0, 'init'),
+        (1, 'rename_progression_body_quantities'),
+        (2, 'view_state_and_planned_axes'),
+        (3, 'remarkable_cammi'),
+        (4, 'drop_quantifier_rule_and_selected_pieces'),
+        (5, 'program'),
+        (6, 'rest_ranges');
+      INSERT INTO exercise_defs (id, name, quantifier_type, should_combine_resistance)
+      VALUES ('00000000-0000-4000-8000-000000000001', 'Pushup', 'reps', NULL);
+    `)
+
+    await runMigrations(db)
+
+    const row = await db.query<{ should_combine_resistance: boolean }>(
+      `SELECT should_combine_resistance FROM exercise_defs WHERE id = '00000000-0000-4000-8000-000000000001'`,
+    )
+    expect(row.rows).toEqual([{ should_combine_resistance: false }])
+
+    const column = await db.query<{ is_nullable: string }>(`
+      SELECT is_nullable
+      FROM information_schema.columns
+      WHERE table_name = 'exercise_defs'
+        AND column_name = 'should_combine_resistance'
+    `)
+    expect(column.rows[0]!.is_nullable).toBe('NO')
   })
 
   it('backfills plannedSets/plannedReps for pre-existing linear progression rows', async () => {

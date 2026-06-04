@@ -2,6 +2,7 @@ import { ActionIcon, Badge, Button, Group, NumberInput, Stack, Text } from '@man
 import { IconPlus, IconX } from '@tabler/icons-react'
 import { useState } from 'react'
 import type { EquipmentDef, VolumeSetInput } from '../../../domain'
+import { idValue, numericValue } from '../../boundaries/domainValues'
 import { ChipList } from './ChipList'
 import { newConfigId, resistanceTotal, sourceKey, type ResistanceConfig } from './saveProgressionState'
 
@@ -73,20 +74,21 @@ export function NonCombinableResistance({
 
   function toggle(piece: typeof equipment.pieces[number]) {
     if (readOnly) return
-    const pieceId = piece.id as string
+    const pieceId = idValue(piece.id)
     if (checkedPieceIds.has(pieceId)) {
       onChange(configs.filter(c => c.source[0]?.piece.pieceId !== pieceId))
     } else {
       const id = newConfigId()
-      const qty = piece.quantity as number
-      const label = `${piece.resistance as number}${equipment.unit}${qty > 1 ? ` ×${qty}` : ''}`
+      const qty = numericValue(piece.quantity)
+      const resistance = numericValue(piece.resistance)
+      const label = `${resistance}${equipment.unit}${qty > 1 ? ` ×${qty}` : ''}`
       onChange([
         ...configs,
         {
           id,
           label,
           source: [{
-            piece: { pieceId, resistance: piece.resistance as number, totalQuantity: qty },
+            piece: { pieceId, resistance, totalQuantity: qty },
             quantityUsed: qty,
           }],
         },
@@ -94,14 +96,14 @@ export function NonCombinableResistance({
     }
   }
 
-  const sortedPieces = [...equipment.pieces].sort((a, b) => (a.resistance as number) - (b.resistance as number))
+  const sortedPieces = [...equipment.pieces].sort((a, b) => numericValue(a.resistance) - numericValue(b.resistance))
 
   return (
     <Group gap="xs" wrap="wrap">
       {sortedPieces.map(piece => {
-        const pieceId = piece.id as string
-        const qty = piece.quantity as number
-        const label = `${piece.resistance as number}${equipment.unit}${qty > 1 ? ` ×${qty}` : ''}`
+        const pieceId = idValue(piece.id)
+        const qty = numericValue(piece.quantity)
+        const label = `${numericValue(piece.resistance)}${equipment.unit}${qty > 1 ? ` ×${qty}` : ''}`
         const selected = checkedPieceIds.has(pieceId)
         return (
           <Button
@@ -134,7 +136,7 @@ export function CombinableResistance({ equipment, configs, onChange, readOnly }:
   const [draftError, setDraftError] = useState<string | null>(null)
 
   function openDraft() {
-    setDraftQtys(equipment.pieces.map(p => ({ pieceId: p.id as string, qty: 0 })))
+    setDraftQtys(equipment.pieces.map(p => ({ pieceId: idValue(p.id), qty: 0 })))
     setDraftError(null)
     setDraftOpen(true)
   }
@@ -143,8 +145,8 @@ export function CombinableResistance({ equipment, configs, onChange, readOnly }:
 
   function draftTotal(): number {
     return draftQtys.reduce((sum, d) => {
-      const piece = equipment.pieces.find(p => (p.id as string) === d.pieceId)
-      return sum + (piece ? (piece.resistance as number) * d.qty : 0)
+      const piece = equipment.pieces.find(p => idValue(p.id) === d.pieceId)
+      return sum + (piece ? numericValue(piece.resistance) * d.qty : 0)
     }, 0)
   }
 
@@ -152,12 +154,12 @@ export function CombinableResistance({ equipment, configs, onChange, readOnly }:
     const source: VolumeSetInput['resistanceSource'] = draftQtys
       .filter(d => d.qty > 0)
       .map(d => {
-        const piece = equipment.pieces.find(p => (p.id as string) === d.pieceId)!
+        const piece = equipment.pieces.find(p => idValue(p.id) === d.pieceId)!
         return {
           piece: {
             pieceId: d.pieceId,
-            resistance: piece.resistance as number,
-            totalQuantity: piece.quantity as number,
+            resistance: numericValue(piece.resistance),
+            totalQuantity: numericValue(piece.quantity),
           },
           quantityUsed: d.qty,
         }
@@ -200,13 +202,13 @@ export function CombinableResistance({ equipment, configs, onChange, readOnly }:
       {!readOnly && (draftOpen ? (
         <Stack gap="xs" p="sm" style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 8 }}>
           <Text size="sm" fw={500}>New configuration</Text>
-          {[...equipment.pieces].sort((a, b) => (a.resistance as number) - (b.resistance as number)).map(piece => {
-            const pieceId = piece.id as string
-            const max = piece.quantity as number
+          {[...equipment.pieces].sort((a, b) => numericValue(a.resistance) - numericValue(b.resistance)).map(piece => {
+            const pieceId = idValue(piece.id)
+            const max = numericValue(piece.quantity)
             const d = draftQtys.find(d => d.pieceId === pieceId)
             return (
               <Group key={pieceId} justify="space-between" align="center">
-                <Text size="sm">{piece.resistance as number}{equipment.unit}</Text>
+                <Text size="sm">{numericValue(piece.resistance)}{equipment.unit}</Text>
                 <NumberInput
                   value={d?.qty ?? 0}
                   min={0}

@@ -112,6 +112,10 @@ smart constructors (invariants). Zod and the smart constructor have separate
 jobs — "re-parse to confirm, don't redefine." Invariants live in exactly one
 place: the smart constructor.
 
+Zod validators parse shape only. They must not duplicate smart-constructor
+invariants such as non-empty progression axes, positive counts, or Heavy/Light
+relationships.
+
 ### Historical snapshots, not live references
 
 `EquipmentPieceSnapshot` inside `VolumeSet` is an immutable historical record.
@@ -120,6 +124,10 @@ place: the smart constructor.
 `quantity` are the source of truth for that record. Editing equipment never
 invalidates historical progressions. "What did I actually lift" is the
 question the domain answers.
+
+Services must not validate progression snapshot `pieceId`s against the
+exercise's current equipment pieces. Domain smart constructors validate snapshot
+shape and quantities; the service only resolves the owning exercise.
 
 ### Typed errors
 
@@ -145,6 +153,17 @@ the domain object itself never knows about the preference.
 Concrete: `sortOrder` for the progression grid — an ordered list of
 `{column: 'resistance' | 'sets' | 'reps', direction: 'asc' | 'desc'}` —
 lives in `progression_view_state`, not on `ProgressionDef`.
+
+UI-facing presentation-state contracts must come from an app/UI-safe boundary,
+not from persistence repository files. Persistence may store and validate the
+shape, but UI should not import public types from repository modules.
+
+### Transaction ownership
+
+Repositories may own transactions for one aggregate's internal child-row
+persistence. App services own transactions for composed use cases spanning
+separate concerns. Repository functions that participate in composed writes
+accept `DbOrTx`.
 
 ## Patterns deliberately NOT used
 
@@ -228,10 +247,19 @@ How to interpret user messages and act on them:
   shape, query key structure, mapper convention, hook signature — update every
   sibling that follows the same pattern in the same turn. Partial updates
   leave the codebase inconsistent and break the pattern contract.
+- **Audit fixes are pattern fixes.** When fixing an architecture audit issue,
+  treat the named file as the entry point, not the whole scope. Search the
+  relevant layer or feature for sibling instances of the same pattern and
+  update all production siblings in the same turn. The completion report must
+  name the sibling areas or search terms checked.
 - **Type safety is non-negotiable.** Never use `any` or `unknown` as an
   escape hatch. Never use type casts (`as T`) to paper over a mismatch.
   Use type guards, Zod parsing at trust boundaries, and explicit annotations.
   If the types don't fit, fix the types — don't lie to the compiler.
+- **UI/type safety.** Production UI casts for branded primitive erasure or
+  Mantine value narrowing belong inside named boundary helpers or tight type
+  guards. Do not scatter raw `as string`, `as number`, or union casts through
+  components.
 - **Retry discipline.** Maximum 3 attempts per failing command or test.
   Before each retry, state exactly what failed and why. If the third attempt
   fails, stop and report: "Tried 3×, cannot fix — what next?" If two attempts

@@ -216,7 +216,7 @@ describe('createDevDbBridgeServer', () => {
   })
 
   it('allows JSON charset suffixes and trusted local browser origins', async () => {
-    const server = await startServer()
+    const server = await startServer({ appPort: 5173 })
     const browser = await connectBrowser(server)
     browser.once('message', raw => {
       const request = JSON.parse(raw.toString())
@@ -278,7 +278,7 @@ describe('createDevDbBridgeServer', () => {
   })
 
   it('rejects untrusted browser socket origins without attaching them', async () => {
-    const server = await startServer()
+    const server = await startServer({ appPort: 5173 })
     const untrusted = new WebSocket(`${server.wsUrl}/browser`, {
       origin: 'https://attacker.example',
     })

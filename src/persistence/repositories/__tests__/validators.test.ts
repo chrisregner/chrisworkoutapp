@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import {
+  InvariantViolationError,
+  makeExerciseDef,
+  makeProgressionDef,
+} from '../../../domain'
+import { newId } from '../../../shared'
+import {
   equipmentDefRowSchema,
   equipmentPieceRowSchema,
   exerciseDefRowSchema,
@@ -47,10 +53,15 @@ describe('validators (shape-only)', () => {
       ).toBe(false)
     })
 
-    it('rejects empty volumeSets (this IS a shape-level constraint per validator doc)', () => {
-      expect(
-        progressionBodySchema.safeParse({ kind: 'linear', volumeSets: [] }).success,
-      ).toBe(false)
+    it('ACCEPTS domain-invalid: empty volumeSets/planned axes (smart ctor enforces)', () => {
+      const emptyLinear = {
+        kind: 'linear' as const,
+        volumeSets: [],
+        plannedSets: [],
+        plannedReps: [],
+      }
+
+      expect(progressionBodySchema.safeParse(emptyLinear).success).toBe(true)
     })
 
     it('ACCEPTS domain-invalid: heavyLight where heavy.resistance < light.resistance', () => {
@@ -89,19 +100,28 @@ describe('validators (shape-only)', () => {
       expect(result.success).toBe(true)
     })
 
-    it('rejects empty plannedSets / plannedReps (shape-level: smart ctor would crash on an empty post-dedupe array)', () => {
-      const base = {
-        kind: 'linear' as const,
-        volumeSets: [
-          { sets: 1, quantifierValue: 1, resistanceSource: [] },
-        ],
-      }
-      expect(
-        progressionBodySchema.safeParse({ ...base, plannedSets: [], plannedReps: [1] }).success,
-      ).toBe(false)
-      expect(
-        progressionBodySchema.safeParse({ ...base, plannedSets: [1], plannedReps: [] }).success,
-      ).toBe(false)
+    it('passes structurally valid but domain-invalid progression body to smart constructor, which rejects it', () => {
+      const exercise = makeExerciseDef({
+        id: newId(),
+        name: 'Pushup',
+        quantifierType: 'reps',
+        equipment: null,
+      })
+      const parsed = progressionBodySchema.parse({
+        kind: 'linear',
+        volumeSets: [],
+        plannedSets: [],
+        plannedReps: [],
+      })
+
+      expect(() =>
+        makeProgressionDef({
+          id: newId(),
+          name: 'Invalid but shaped',
+          exercise,
+          body: parsed,
+        }),
+      ).toThrow(InvariantViolationError)
     })
 
     it('accepts heavyLight rest with shared and optional overrides', () => {
@@ -175,6 +195,20 @@ describe('validators (shape-only)', () => {
           quantifierType: 'kg',
           resistanceEquipmentId: null,
           shouldCombineResistance: false,
+          createdAt: new Date(),
+        }).success,
+      ).toBe(false)
+    })
+
+    it('exerciseDefRowSchema rejects null shouldCombineResistance persisted state', () => {
+      expect(
+        exerciseDefRowSchema.safeParse({
+          id: '00000000-0000-4000-8000-000000000001',
+          name: 'X',
+          description: null,
+          quantifierType: 'reps',
+          resistanceEquipmentId: null,
+          shouldCombineResistance: null,
           createdAt: new Date(),
         }).success,
       ).toBe(false)

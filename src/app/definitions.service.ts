@@ -14,7 +14,6 @@ import {
   listEquipmentDefs,
   listExerciseDefs,
   listProgressionsByExercise,
-  type SortOrder,
 } from '../persistence/repositories'
 import {
   EntityNotFoundError,
@@ -28,7 +27,7 @@ import {
   type ProgressionBodyInput,
   type Unit,
 } from '../domain'
-import { newId } from '../shared'
+import { newId, type SortOrder } from '../shared'
 
 export class DefinitionsService {
   constructor(private readonly db: Db) {}
@@ -167,15 +166,6 @@ export class DefinitionsService {
   }): Promise<ProgressionDef> {
     const exercise = await findExerciseDef(this.db, input.exerciseId)
     if (!exercise) throw new EntityNotFoundError('exercise', input.exerciseId)
-    if (exercise.equipment) {
-      const validPieceIds = new Set(exercise.equipment.pieces.map(p => p.id as string))
-      for (const entry of collectResistanceSources(input.body)) {
-        const pid = entry.piece.pieceId
-        if (pid === undefined || !validPieceIds.has(pid)) {
-          throw new EntityNotFoundError('equipmentPiece', pid ?? '<missing>')
-        }
-      }
-    }
     const def = makeProgressionDef({
       id: newId(),
       name: input.name,
@@ -203,15 +193,6 @@ export class DefinitionsService {
     if (!existing) throw new EntityNotFoundError('progression', id)
     const exercise = await findExerciseDef(this.db, input.exerciseId)
     if (!exercise) throw new EntityNotFoundError('exercise', input.exerciseId)
-    if (exercise.equipment) {
-      const validPieceIds = new Set(exercise.equipment.pieces.map(p => p.id as string))
-      for (const entry of collectResistanceSources(input.body)) {
-        const pid = entry.piece.pieceId
-        if (pid === undefined || !validPieceIds.has(pid)) {
-          throw new EntityNotFoundError('equipmentPiece', pid ?? '<missing>')
-        }
-      }
-    }
     const def = makeProgressionDef({ id, name: input.name, exercise, body: input.body })
     await saveProgressionDef(this.db, def)
     return def
@@ -222,12 +203,4 @@ export class DefinitionsService {
     if (!existing) throw new EntityNotFoundError('progression', id)
     await deleteProgressionDef(this.db, id)
   }
-}
-
-function collectResistanceSources(body: ProgressionBodyInput) {
-  const sets =
-    body.kind === 'linear'
-      ? body.volumeSets
-      : body.volumeSets.flatMap(pair => [pair.heavy, pair.light])
-  return sets.flatMap(vs => vs.resistanceSource)
 }

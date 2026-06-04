@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useDefinitions } from '../../providers/AppServicesProvider'
+import type { SortOrder } from '../../../app'
 import type { ProgressionBodyInput } from '../../../domain'
-import type { SortOrder } from '../../../persistence/repositories/progressionViewState.repo'
 import { invalidateProgressionAfterWrite } from './progressionInvalidations'
 
 export type SaveProgressionInput = {

@@ -29,6 +29,7 @@ git diff
 - Remove accidental generated files, debug logging, commented-out code, and unrelated formatting churn.
 - Check names and file placement against nearby conventions.
 - When changing a shared pattern, search for siblings and update every affected sibling in the same turn.
+- When changing a shared pattern, the final report must name the sibling areas or search terms checked and state whether any remaining matches were deliberately left alone.
 
 ## 3. Audit expected test completeness
 

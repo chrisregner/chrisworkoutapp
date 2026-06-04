@@ -1,11 +1,10 @@
 import { eq } from 'drizzle-orm'
+import type { SortOrder } from '../../shared/progressionViewState'
 import type { Db, DbOrTx } from '../client'
 import { progressionViewState } from '../schema'
 import { progressionViewStateRowSchema, sortOrderSchema } from './validators'
 
-export type SortColumn = 'resistance' | 'sets' | 'reps'
-export type SortDirection = 'asc' | 'desc'
-export type SortOrder = readonly { column: SortColumn; direction: SortDirection }[]
+export type { SortOrder } from '../../shared/progressionViewState'
 
 /**
  * Read the persisted sort order for a progression. Returns `null` when no

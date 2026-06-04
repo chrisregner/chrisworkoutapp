@@ -1,10 +1,9 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { useDb } from './DbProvider'
-import { DefinitionsService, ProgramAuthoringService } from '../../app'
+import { DefinitionsService, ProgramAuthoringService, type SortOrder } from '../../app'
 import {
   findSortOrder,
   saveSortOrder,
-  type SortOrder,
 } from '../../persistence/repositories/progressionViewState.repo'
 
 /**

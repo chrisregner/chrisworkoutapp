@@ -6,6 +6,7 @@ import { runCli } from '../cli.mjs'
 
 const execFileAsync = promisify(execFile)
 const INVALID_RESPONSE = 'Live database bridge returned an invalid response. Restart `pnpm dev` and retry.\n'
+const TEST_BRIDGE_SQL_URL = 'http://127.0.0.1:65432/sql'
 const USAGE = `Usage:
   pnpm db:sql "SELECT ..."
   pnpm db:exec ./path/to/script.sql
@@ -36,6 +37,7 @@ describe('runCli', () => {
     let requestBody
     const code = await runCli({
       args: ['sql', 'SELECT 1 AS n'],
+      bridgeSqlUrl: TEST_BRIDGE_SQL_URL,
       fetchImpl: async (url, init) => {
         requestUrl = url
         requestMethod = init.method
@@ -49,7 +51,7 @@ describe('runCli', () => {
       stderr: capture(),
     })
 
-    assert.equal(requestUrl, 'http://127.0.0.1:5174/sql')
+    assert.equal(requestUrl, TEST_BRIDGE_SQL_URL)
     assert.equal(requestMethod, 'POST')
     assert.equal(requestContentType, 'application/json')
     assert.deepEqual(requestBody, { sql: 'SELECT 1 AS n' })

@@ -41,30 +41,22 @@ const heavyLightRestSchema = z.object({
   light: restRangeSchema.optional(),
 })
 
-// `volumeSets` non-empty IS a shape concern: makeProgressionDef throws an
-// InvariantViolationError on empty arrays, so leaving it would let bad data
-// flow further than necessary, but the smart ctor still catches it. We keep
-// .min(1) here because the smart ctor's invariant doc explicitly requires it
-// and re-validation should surface the simplest possible failure message.
-//
-// plannedSets/plannedReps are shape-only here (array of numbers, non-empty).
-// Positive-int validation and the superset invariant (every used sets/reps
-// value present in the planned array) live in `makeProgressionDef`.
+// `volumeSets`, `plannedSets`, and `plannedReps` are arrays as a shape concern.
+// Their non-empty and positive-int rules are domain invariants enforced by
+// `makeProgressionDef`.
 export const progressionBodySchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('linear'),
-    volumeSets: z.array(volumeSetSchema).min(1),
-    plannedSets: z.array(z.number()).min(1),
-    plannedReps: z.array(z.number()).min(1),
+    volumeSets: z.array(volumeSetSchema),
+    plannedSets: z.array(z.number()),
+    plannedReps: z.array(z.number()),
     restBetweenSets: restRangeSchema.optional(),
   }),
   z.object({
     kind: z.literal('heavyLight'),
-    volumeSets: z
-      .array(z.object({ heavy: volumeSetSchema, light: volumeSetSchema }))
-      .min(1),
-    plannedSets: z.array(z.number()).min(1),
-    plannedReps: z.array(z.number()).min(1),
+    volumeSets: z.array(z.object({ heavy: volumeSetSchema, light: volumeSetSchema })),
+    plannedSets: z.array(z.number()),
+    plannedReps: z.array(z.number()),
     restBetweenSets: heavyLightRestSchema.optional(),
   }),
 ])
@@ -94,7 +86,7 @@ export const exerciseDefRowSchema = z.object({
   description: z.string().nullable(),
   quantifierType: z.enum(['reps', 'seconds']),
   resistanceEquipmentId: z.uuid().nullable(),
-  shouldCombineResistance: z.boolean().nullable(),
+  shouldCombineResistance: z.boolean(),
   createdAt: z.date(),
 })
 

@@ -11,8 +11,8 @@ export function useDeleteProgression(
 
   return useMutation({
     mutationFn: (id: string) => service.deleteProgression(id),
-    onSuccess: () => {
-      invalidateProgressionAfterDelete(queryClient, exerciseId)
+    onSuccess: (_, id) => {
+      invalidateProgressionAfterDelete(queryClient, exerciseId, id)
       options?.onSuccess?.()
     },
   })

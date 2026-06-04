@@ -1,6 +1,7 @@
 import { Alert, Button, Group, Modal, Stack, Text } from '@mantine/core'
 import { useDeleteProgram } from './usePrograms'
 import type { ProgramDef } from '../../../domain'
+import { idValue } from '../../boundaries/domainValues'
 
 export function DeleteProgramModal({
   program,
@@ -28,7 +29,7 @@ export function DeleteProgramModal({
             <Button variant="default" onClick={handleClose} disabled={isPending}>
               Cancel
             </Button>
-            <Button color="red" loading={isPending} onClick={() => mutate(program.id as string)}>
+            <Button color="red" loading={isPending} onClick={() => mutate(idValue(program.id))}>
               Delete
             </Button>
           </Group>

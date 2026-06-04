@@ -15,6 +15,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ProgramDef } from '../../../domain'
 import { hasHeavyLight } from '../../../domain'
+import { idValue } from '../../boundaries/domainValues'
 import { useProgramList } from './usePrograms'
 import { DeleteProgramModal } from './DeleteProgramModal'
 
@@ -107,9 +108,9 @@ export function ProgramListPage() {
 
         {programs.map(p => (
           <ProgramCard
-            key={p.id as string}
+            key={idValue(p.id)}
             program={p}
-            onEdit={prog => navigate(`/programs/${prog.id as string}/edit`)}
+            onEdit={prog => navigate(`/programs/${idValue(prog.id)}/edit`)}
             onDelete={setDeleteProgram}
           />
         ))}

@@ -6,6 +6,8 @@
  * - when user clicks "Cancel", onClose fires and progression is NOT deleted
  * - when user clicks "Delete", progression is removed from persistence,
  *   onClose fires, and onDeleted fires
+ * - when user deletes a progression with saved view state, the progression is
+ *   removed and the cascaded view-state row is gone
  * - when delete fails (progression already gone), error alert is shown and
  *   progression remains as-is (still in count: 0)
  */
@@ -14,6 +16,10 @@ import { screen, within } from '@testing-library/react'
 import { renderWithProviders } from '../../../testing/renderWithProviders'
 import { makeTestDb } from '../../../../persistence/testing'
 import { DefinitionsService } from '../../../../app'
+import {
+  findSortOrder,
+  saveSortOrder,
+} from '../../../../persistence/repositories/progressionViewState.repo'
 import { DeleteProgressionModal } from '../DeleteProgressionModal'
 import type { ExerciseDef, ProgressionDef } from '../../../../domain'
 
@@ -115,6 +121,33 @@ describe('DeleteProgressionModal', () => {
       .toBe(0)
     await expect.poll(() => closed).toBe(true)
     await expect.poll(() => deleted).toBe(true)
+  })
+
+  it('deleting a progression with saved view state removes the progression and cascaded view-state row', async () => {
+    const db = await makeTestDb()
+    const { service, exercise, progression } = await seedProgression(db)
+    await saveSortOrder(db, progression.id as string, [
+      { column: 'resistance', direction: 'desc' },
+      { column: 'sets', direction: 'asc' },
+      { column: 'reps', direction: 'asc' },
+    ])
+
+    const { user } = await renderWithProviders(
+      <DeleteProgressionModal
+        progression={progression}
+        exerciseId={exercise.id as string}
+        onClose={() => {}}
+      />,
+      { db },
+    )
+
+    const dialog = await screen.findByRole('dialog', { name: /delete progression/i })
+    await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
+
+    await expect
+      .poll(async () => (await service.listProgressionsByExercise(exercise.id as string)).length)
+      .toBe(0)
+    await expect.poll(() => findSortOrder(db, progression.id as string)).toBeNull()
   })
 
   it('shows an error alert when the delete fails (progression already removed)', async () => {

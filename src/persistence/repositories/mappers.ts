@@ -33,6 +33,7 @@ import {
   makeExerciseDef,
   makeProgressionDef,
   makeProgramDef,
+  EntityNotFoundError,
 } from '../../domain'
 import { unbrandNumber, unbrandUuid } from '../branding'
 import { progressionBodySchema } from './validators'
@@ -88,7 +89,7 @@ export function rowToExerciseDef(row: ExerciseDefRow, equipment: EquipmentDef | 
     description: row.description ?? undefined,
     quantifierType: row.quantifierType,
     equipment,
-    shouldCombineResistance: row.shouldCombineResistance ?? false,
+    shouldCombineResistance: row.shouldCombineResistance,
   })
 }
 
@@ -187,14 +188,14 @@ export function progressionDefToRow(def: ProgressionDef): NewProgressionDefRow {
 // ---------- ProgramDef mappers ----------
 
 export type ProgramRows = {
-  program: NewProgramDefRow
+  program: Omit<NewProgramDefRow, 'id'> & Pick<ProgramDefRow, 'id'>
   microcycles: NewProgramMicrocycleRow[]
   days: NewProgramDayRow[]
   activities: NewProgramActivityRow[]
 }
 
 export function programDefToRows(def: ProgramDef): ProgramRows {
-  const program: NewProgramDefRow = {
+  const program: ProgramRows['program'] = {
     id: unbrandUuid(def.id),
     name: def.name,
   }
@@ -309,11 +310,15 @@ export function rowsToProgramDef(
                 }
                 const exercise = refs.exercises.get(act.body.exerciseId)
                 if (!exercise) {
-                  throw new Error(`exercise ${act.body.exerciseId} not in refs`)
+                  throw new EntityNotFoundError('exercise', act.body.exerciseId)
                 }
-                const progression = act.body.progressionId
-                  ? refs.progressions.get(act.body.progressionId)
-                  : undefined
+                const progression =
+                  act.body.progressionId !== undefined
+                    ? refs.progressions.get(act.body.progressionId)
+                    : undefined
+                if (act.body.progressionId !== undefined && progression === undefined) {
+                  throw new EntityNotFoundError('progression', act.body.progressionId)
+                }
                 return {
                   kind: 'exercise',
                   exercise,

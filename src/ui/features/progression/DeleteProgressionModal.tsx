@@ -1,6 +1,7 @@
 import { Alert, Button, Group, Modal, Stack, Text } from '@mantine/core'
 import { useDeleteProgression } from './useDeleteProgression'
 import type { ProgressionDef } from '../../../domain'
+import { idValue } from '../../boundaries/domainValues'
 
 export function DeleteProgressionModal({
   progression,
@@ -36,7 +37,7 @@ export function DeleteProgressionModal({
             <Button
               color="red"
               loading={isPending}
-              onClick={() => mutate(progression.id as string)}
+              onClick={() => mutate(idValue(progression.id))}
             >
               Delete
             </Button>

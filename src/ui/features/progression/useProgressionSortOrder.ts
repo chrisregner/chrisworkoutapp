@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useProgressionViewState } from '../../providers/AppServicesProvider'
-import type { SortOrder } from '../../../persistence/repositories/progressionViewState.repo'
+import type { SortOrder } from '../../../app'
 import { progressionQueries } from './progressionKeys'
 import { invalidateProgressionViewStateAfterWrite } from './progressionInvalidations'
 import { DEFAULT_SORT, type SortEntry } from './saveProgressionState'
@@ -22,11 +22,14 @@ function mergeWithDefault(persisted: SortOrder | null | undefined): UiTuple {
   const mapped: SortEntry[] = persisted.map(p => ({ column: p.column, direction: p.direction }))
   const seen = new Set(mapped.map(e => e.column))
   const remaining = DEFAULT_SORT.filter(e => !seen.has(e.column))
-  const merged = [...mapped, ...remaining].slice(0, 3) as UiTuple
+  const merged = [...mapped, ...remaining]
+  const first = merged[0]
+  const second = merged[1]
+  const third = merged[2]
   // Defensive: if the persisted shape was malformed and we ended up short,
   // fall back to the default.
-  if (merged.length !== 3) return DEFAULT_SORT
-  return merged
+  if (!first || !second || !third) return DEFAULT_SORT
+  return [first, second, third]
 }
 
 /**

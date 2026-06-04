@@ -7,11 +7,15 @@ import { exerciseDefToRow, rowToExerciseDef } from './mappers'
 import { exerciseDefRowSchema } from './validators'
 import { findEquipmentDef } from './equipment.repo'
 
+function isString(value: string | null): value is string {
+  return value !== null
+}
+
 export async function listExerciseDefs(db: Db): Promise<ExerciseDef[]> {
   const rows = await db.select().from(exerciseDefs)
   const parsed = rows.map(r => exerciseDefRowSchema.parse(r))
 
-  const equipmentIds = [...new Set(parsed.map(r => r.resistanceEquipmentId).filter(Boolean) as string[])]
+  const equipmentIds = [...new Set(parsed.map(r => r.resistanceEquipmentId).filter(isString))]
   const equipmentMap = new Map(
     await Promise.all(
       equipmentIds.map(async id => {

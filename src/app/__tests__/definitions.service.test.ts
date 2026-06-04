@@ -4,13 +4,12 @@ import { DefinitionsService } from '../definitions.service'
 import {
   findEquipmentDef,
   findSortOrder,
-  type SortOrder,
 } from '../../persistence/repositories'
 import {
   EntityNotFoundError,
   InvariantViolationError,
-  } from '../../domain'
-import { newId } from '../../shared'
+} from '../../domain'
+import { newId, type SortOrder } from '../../shared'
 
 function freshService(db: Awaited<ReturnType<typeof makeTestDb>>) {
   return new DefinitionsService(db)
@@ -207,7 +206,7 @@ describe('DefinitionsService', () => {
     expect(progressions).toHaveLength(0)
   })
 
-  it('createProgression with unknown pieceId throws EntityNotFoundError', async () => {
+  it('createProgression accepts historical snapshot pieceIds that are no longer live equipment pieces', async () => {
     const db = await makeTestDb()
     const service = freshService(db)
 
@@ -224,21 +223,134 @@ describe('DefinitionsService', () => {
       shouldCombineResistance: true,
     })
 
+    const created = await service.createProgression({
+      name: 'Historical progression',
+      exerciseId: ex.id as string,
+      body: {
+        kind: 'linear',
+        volumeSets: [{
+          sets: 3,
+          quantifierValue: 5,
+          resistanceSource: [{
+            piece: { pieceId: newId(), resistance: 5, totalQuantity: 4 },
+            quantityUsed: 1,
+          }],
+        }],
+        plannedSets: [3],
+        plannedReps: [5],
+      },
+    })
+
+    expect(created.body.kind).toBe('linear')
+    if (created.body.kind === 'linear') {
+      expect(created.body.volumeSets[0]!.resistanceSource[0]!.piece.resistance).toBe(5)
+    }
+  })
+
+  it('updateProgression accepts historical snapshot pieceIds after equipment pieces changed', async () => {
+    const db = await makeTestDb()
+    const service = freshService(db)
+
+    const eq = await service.createEquipment({
+      name: 'Kettlebells',
+      isCombinable: false,
+      unit: 'kg',
+      pieces: [{ resistance: 16, quantity: 1, position: 0 }],
+    })
+    const originalPiece = eq.pieces[0]!
+    const ex = await service.createExercise({
+      name: 'Swing',
+      quantifierType: 'reps',
+      equipmentId: eq.id as string,
+    })
+    const progression = await service.createProgression({
+      name: 'Old swing',
+      exerciseId: ex.id as string,
+      body: {
+        kind: 'linear',
+        volumeSets: [{
+          sets: 3,
+          quantifierValue: 10,
+          resistanceSource: [{
+            piece: {
+              pieceId: originalPiece.id as string,
+              resistance: originalPiece.resistance as number,
+              totalQuantity: originalPiece.quantity as number,
+            },
+            quantityUsed: 1,
+          }],
+        }],
+        plannedSets: [3],
+        plannedReps: [10],
+      },
+    })
+
+    await service.updateEquipment(eq.id as string, {
+      name: 'Kettlebells changed',
+      isCombinable: false,
+      unit: 'kg',
+      pieces: [{ resistance: 20, quantity: 1, position: 0 }],
+    })
+
+    const updated = await service.updateProgression(progression.id as string, {
+      name: 'Old swing edited',
+      exerciseId: ex.id as string,
+      body: {
+        kind: 'linear',
+        volumeSets: [{
+          sets: 3,
+          quantifierValue: 10,
+          resistanceSource: [{
+            piece: {
+              pieceId: originalPiece.id as string,
+              resistance: originalPiece.resistance as number,
+              totalQuantity: originalPiece.quantity as number,
+            },
+            quantityUsed: 1,
+          }],
+        }],
+        plannedSets: [3],
+        plannedReps: [10],
+      },
+    })
+
+    expect(updated.name).toBe('Old swing edited')
+  })
+
+  it('createProgression still rejects true domain-invalid resistance snapshots', async () => {
+    const db = await makeTestDb()
+    const service = freshService(db)
+    const eq = await service.createEquipment({
+      name: 'Plates',
+      isCombinable: true,
+      unit: 'kg',
+      pieces: [{ resistance: 5, quantity: 4, position: 0 }],
+    })
+    const ex = await service.createExercise({
+      name: 'Squat',
+      quantifierType: 'reps',
+      equipmentId: eq.id as string,
+      shouldCombineResistance: true,
+    })
+
     await expect(
       service.createProgression({
-        name: 'Bad progression',
+        name: 'Bad snapshot',
         exerciseId: ex.id as string,
         body: {
           kind: 'linear',
           volumeSets: [{
             sets: 3,
             quantifierValue: 5,
-            resistanceSource: [{ piece: { pieceId: newId(), resistance: 5, totalQuantity: 4 }, quantityUsed: 1 }],
+            resistanceSource: [{
+              piece: { pieceId: newId(), resistance: 5, totalQuantity: 1 },
+              quantityUsed: 2,
+            }],
           }],
           plannedSets: [3],
           plannedReps: [5],
         },
       }),
-    ).rejects.toBeInstanceOf(EntityNotFoundError)
+    ).rejects.toBeInstanceOf(InvariantViolationError)
   })
 })

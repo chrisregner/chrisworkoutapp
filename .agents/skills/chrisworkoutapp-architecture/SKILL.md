@@ -72,6 +72,10 @@ src/
 
 **Out:** business logic, domain invariant *definitions* (re-parse to confirm — don't redefine), React.
 
+Zod schemas parse shape only. They must not duplicate smart-constructor invariants such as non-empty progression axes, positive counts, or Heavy/Light relationships.
+
+Strict persistence reads: row schemas reflect current persisted truth. Do not hide malformed non-null state with `?? false` style normalization; backfill with migrations and reject malformed reads.
+
 Repo shape — free functions taking `db`, not classes:
 ```typescript
 export async function findEquipmentDef(db: Db, id: string): Promise<EquipmentDef | null> {
@@ -97,10 +101,16 @@ Every read `.parse()`s the raw row(s) with the row schema before passing to the 
 
 **Migrations:** drizzle-kit generates SQL into `src/persistence/migrations/`. Run `pnpm db:generate` after editing `schema.ts`. The runner in `client.ts` loads files via `import.meta.glob('./migrations/*.sql', { query: '?raw', eager: true })`, sorts by filename prefix (`0000_*`, `0001_*`, ...), and applies pending versions in a transaction per migration against a `schema_version` table. Adding a CHECK constraint or index drizzle-kit doesn't derive? Edit the generated SQL file by hand and leave a comment marking the manual section.
 
+Transaction ownership: repositories may wrap a single aggregate child-row replacement; services wrap composed writes across separate concerns. Composable repo writes accept `DbOrTx`.
+
 ### app/
 **In:** services orchestrating domain + repos, use-case fns (`startWorkoutSession`, `completeSet`, `prescribeNextSession`), transaction boundaries, "what happens when user does X".
 
 **Out:** domain rules (live in domain/), React state (lives in ui/), direct DB queries (go through repos).
+
+Snapshot semantics at service boundaries: progression snapshot `pieceId`s are lineage metadata, not live references. App services resolve the exercise and then let `makeProgressionDef` validate the snapshot itself.
+
+Transaction ownership: app services own transactions for composed use cases spanning multiple repos or separate concerns. Do not bury a cross-aggregate transaction inside one repository.
 
 Domain fns do the thinking; service wires:
 ```typescript
@@ -120,6 +130,10 @@ async startNext(programId: ProgramId): Promise<Session> {
 **In:** React + Mantine components, TanStack Query for server/DB state (one `QueryClient` at the app root, mutations invalidate query keys), hooks wrapping services, routing, mobile-first responsive styles.
 
 **Out:** direct DB access (go through service or repo via hook), domain logic reimplementation (call domain fns), business-rule validation (use domain validators; UI does only field-level "is this a number").
+
+presentation-state type boundary: UI contracts for persisted presentation state are exported from app/UI-safe modules. Repositories store and validate; they do not become the UI's public type source.
+
+Production UI casts for branded primitive erasure or Mantine value narrowing belong inside named boundary helpers or tight type guards. Do not scatter raw `as string`, `as number`, or union casts through components.
 
 #### TanStack Query conventions
 
