@@ -1,12 +1,17 @@
 import { Alert, Button, Container, Group, Loader, Stack, TextInput, Title } from '@mantine/core'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import type { ProgramDef, RestRange, RestRangeInput, SlotRole } from '../../../domain'
+import type { ProgramDef, RestRange, RestRangeInput } from '../../../domain'
 import type { ActivityServiceInput, ProgramServiceInput } from '../../../app'
 import {
   restRangeFormError,
   type RestRangeFormValue,
 } from '../../components/RestRangeEditor'
+import {
+  idValue,
+  optionalHeavyLightPick,
+  optionalString,
+} from '../../boundaries/domainValues'
 import { useProgramDetail, useCreateProgram, useUpdateProgram } from './usePrograms'
 import { MicrocycleEditor } from './components/MicrocycleEditor'
 import type { ProgramForm, MicrocycleForm, ActivityForm } from './programFormTypes'
@@ -37,10 +42,10 @@ function programDefToForm(p: ProgramDef): ProgramForm {
   return {
     name: p.name,
     microcycles: p.microcycles.map(mc => ({
-      id: mc.id as string,
+      id: idValue(mc.id),
       label: mc.label ?? '',
       days: mc.days.map(day => ({
-        id: day.id as string,
+        id: idValue(day.id),
         label: day.label ?? '',
         activities: day.activities.map((act, i): ActivityForm => {
           if (act.kind === 'rest') {
@@ -54,9 +59,9 @@ function programDefToForm(p: ProgramDef): ProgramForm {
           return {
             _key: `ex-${i}`,
             kind: 'exercise',
-            exerciseId: act.exercise.id as string,
+            exerciseId: idValue(act.exercise.id),
             role: act.role,
-            progressionId: act.progression ? (act.progression.id as string) : '',
+            progressionId: act.progression ? idValue(act.progression.id) : '',
             hlPick: act.hlPick ?? '',
             fallbackSets: act.fallback ? String(act.fallback.sets) : '',
             fallbackQuantifierValue: act.fallback ? String(act.fallback.quantifierValue) : '',
@@ -75,15 +80,15 @@ function activityFormToServiceInput(act: ActivityForm): ActivityServiceInput {
     return {
       kind: 'rest',
       range: restRangeToServiceInput(act.range),
-      label: act.label || undefined,
+      label: optionalString(act.label),
     }
   }
   return {
     kind: 'exercise',
     exerciseId: act.exerciseId,
-    role: act.role as SlotRole,
+    role: act.role,
     progressionId: act.progressionId || undefined,
-    hlPick: (act.hlPick || undefined) as 'heavy' | 'light' | undefined,
+    hlPick: optionalHeavyLightPick(act.hlPick),
     fallback: !act.progressionId
       ? {
           sets: Number(act.fallbackSets),
@@ -123,10 +128,10 @@ function formToServiceInput(form: ProgramForm): ProgramServiceInput {
     name: form.name,
     microcycles: form.microcycles.map(mc => ({
       id: mc.id,
-      label: mc.label || undefined,
+      label: optionalString(mc.label),
       days: mc.days.map(day => ({
         id: day.id,
-        label: day.label || undefined,
+        label: optionalString(day.label),
         activities: day.activities.map(activityFormToServiceInput),
       })),
     })),
@@ -179,7 +184,7 @@ function ProgramEditForm({ existing }: { existing?: ProgramDef }) {
     const input = formToServiceInput(form)
     try {
       if (existing) {
-        await updateMutation.mutateAsync({ id: existing.id as string, input })
+        await updateMutation.mutateAsync({ id: idValue(existing.id), input })
       } else {
         await createMutation.mutateAsync(input)
       }
@@ -253,7 +258,15 @@ export function ProgramNewPage() {
 // Edit program route: /programs/:id/edit
 export function ProgramEditPage() {
   const { id } = useParams<{ id: string }>()
-  const { data: program, isLoading, error } = useProgramDetail(id!)
+  const { data: program, isLoading, error } = useProgramDetail(id ?? null)
+
+  if (!id) {
+    return (
+      <Container size="sm" py="md">
+        <Alert color="red">Program route is missing an id</Alert>
+      </Container>
+    )
+  }
 
   if (isLoading) {
     return (

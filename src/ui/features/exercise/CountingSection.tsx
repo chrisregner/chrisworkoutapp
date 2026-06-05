@@ -1,8 +1,9 @@
 import { Fieldset, SegmentedControl, Stack, Text } from '@mantine/core'
 import type { UseFormReturnType } from '@mantine/form'
+import type { SaveExerciseFormValues } from './SaveExerciseModal'
 
 type Props = {
-  form: UseFormReturnType<any>
+  form: UseFormReturnType<SaveExerciseFormValues>
 }
 
 export function CountingSection({ form }: Props) {

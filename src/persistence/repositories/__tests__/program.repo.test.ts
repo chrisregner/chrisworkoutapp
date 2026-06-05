@@ -5,6 +5,8 @@ import { saveEquipmentDef } from '../equipment.repo'
 import { saveExerciseDef } from '../exercise.repo'
 import { saveProgressionDef } from '../progression.repo'
 import { saveProgramDef, getProgramDef, deleteProgramDef, listProgramDefs } from '../program.repo'
+import { rowsToProgramDef } from '../mappers'
+import type { ProgramActivityRow, ProgramDayRow, ProgramDefRow, ProgramMicrocycleRow } from '../../schema'
 import {
   EntityNotFoundError,
   makeEquipmentDef,
@@ -19,6 +21,53 @@ import { newId } from '../../../shared'
 
 // Deterministic UUID helper
 const u = (n: number) => `00000000-0000-0000-0000-${n.toString().padStart(12, '0')}`
+
+function buildProgramMapperRows(
+  activityBody: ProgramActivityRow['body'],
+): {
+  programRow: ProgramDefRow
+  microcycleRows: ProgramMicrocycleRow[]
+  dayRows: ProgramDayRow[]
+  activityRows: ProgramActivityRow[]
+} {
+  const now = new Date('2026-01-01T00:00:00.000Z')
+  const programId = u(1001)
+  const microcycleId = u(1002)
+  const dayId = u(1003)
+
+  return {
+    programRow: {
+      id: programId,
+      name: 'Mapper Program',
+      createdAt: now,
+    },
+    microcycleRows: [
+      {
+        id: microcycleId,
+        programId,
+        cycleIndex: 0,
+        label: null,
+      },
+    ],
+    dayRows: [
+      {
+        id: dayId,
+        microcycleId,
+        dayIndex: 0,
+        label: null,
+      },
+    ],
+    activityRows: [
+      {
+        id: u(1004),
+        dayId,
+        position: 0,
+        kind: activityBody.kind,
+        body: activityBody,
+      },
+    ],
+  }
+}
 
 function buildEquipment() {
   return makeEquipmentDef({
@@ -123,6 +172,17 @@ async function persistExerciseGraph(db: Awaited<ReturnType<typeof makeTestDb>>) 
   const exercise = buildExercise()
   await saveExerciseDef(db, exercise)
   return exercise
+}
+
+async function expectEntityNotFound(promise: Promise<unknown>, entity: string, id: string) {
+  try {
+    await promise
+  } catch (error) {
+    expect(error).toBeInstanceOf(EntityNotFoundError)
+    expect(error).toMatchObject({ entity, id })
+    return
+  }
+  expect.fail(`Expected EntityNotFoundError for ${entity} ${id}`)
 }
 
 describe('program.repo', () => {
@@ -422,7 +482,52 @@ describe('program.repo', () => {
     await db.execute(sql`DELETE FROM exercise_defs WHERE id = ${exercise.id as string}`)
     await db.execute(sql`SET session_replication_role = 'origin'`)
 
-    await expect(getProgramDef(db, program.id as string)).rejects.toBeInstanceOf(EntityNotFoundError)
+    await expectEntityNotFound(getProgramDef(db, program.id as string), 'exercise', exercise.id as string)
+  })
+
+  it('rowsToProgramDef throws EntityNotFoundError when activity progressionId is not in refs', () => {
+    const exercise = buildExercise()
+    const exerciseId: string = exercise.id
+    const missingProgressionId = u(2001)
+    const { programRow, microcycleRows, dayRows, activityRows } = buildProgramMapperRows({
+      kind: 'exercise',
+      exerciseId,
+      progressionId: missingProgressionId,
+    })
+
+    try {
+      rowsToProgramDef(programRow, microcycleRows, dayRows, activityRows, {
+        exercises: new Map([[exerciseId, exercise]]),
+        progressions: new Map(),
+      })
+    } catch (error) {
+      expect(error).toBeInstanceOf(EntityNotFoundError)
+      expect(error).toMatchObject({ entity: 'progression', id: missingProgressionId })
+      return
+    }
+    expect.fail(`Expected EntityNotFoundError for progression ${missingProgressionId}`)
+  })
+
+  it('rowsToProgramDef accepts exercise activity without progressionId', () => {
+    const exercise = buildExercise()
+    const exerciseId: string = exercise.id
+    const { programRow, microcycleRows, dayRows, activityRows } = buildProgramMapperRows({
+      kind: 'exercise',
+      exerciseId,
+      fallback: { sets: 3, quantifierValue: 5 },
+    })
+
+    const program = rowsToProgramDef(programRow, microcycleRows, dayRows, activityRows, {
+      exercises: new Map([[exerciseId, exercise]]),
+      progressions: new Map(),
+    })
+
+    const activity = program.microcycles[0]!.days[0]!.activities[0]!
+    expect(activity.kind).toBe('exercise')
+    if (activity.kind === 'exercise') {
+      expect(activity.progression).toBeUndefined()
+      expect(activity.fallback).toBeDefined()
+    }
   })
 
   it('throws EntityNotFoundError when referenced progression is missing', async () => {
@@ -452,7 +557,7 @@ describe('program.repo', () => {
     await db.execute(sql`DELETE FROM progression_defs WHERE id = ${prog.id as string}`)
     await db.execute(sql`SET session_replication_role = 'origin'`)
 
-    await expect(getProgramDef(db, program.id as string)).rejects.toBeInstanceOf(EntityNotFoundError)
+    await expectEntityNotFound(getProgramDef(db, program.id as string), 'progression', prog.id as string)
   })
 
   it('throws on corrupt activity body jsonb (re-validation)', async () => {

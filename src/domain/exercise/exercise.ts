@@ -25,7 +25,7 @@ export function makeExerciseDef(input: ExerciseDefInput): ExerciseDef {
   if (!input.name.trim()) {
     throw new InvariantViolationError('exerciseDef.name', 'name must be non-empty')
   }
-  const shouldCombine = input.shouldCombineResistance ?? false
+  const shouldCombine = input.shouldCombineResistance === true
   if (shouldCombine && !input.equipment) {
     throw new InvariantViolationError(
       'exerciseDef.shouldCombineResistance',

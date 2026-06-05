@@ -94,6 +94,13 @@ Not every screen needs all 10. Most need 3-6. Skip categories that don't apply; 
 
 Cross-screen cache invalidation (e.g. deleting exercise X should make X's progressions disappear) **is** worth testing — but test the *behavior*, not the mechanism. RTL integration tests over real PGLite exercise the full `mutation → invalidateQueries / removeQueries → refetch → re-render` path automatically. A test that creates exercise X with a progression, deletes X, and asserts the progression list is empty covers the cascade-delete cache bug without ever touching query keys.
 
+### Architecture audit regressions
+
+- Shape-only validators: tests must prove Zod accepts structurally valid values that violate domain invariants, and the relevant smart constructor rejects those values.
+- Missing resolved references: persistence tests must assert typed `EntityNotFoundError` behavior, including entity kind/id where available.
+- Cache invalidation: UI tests assert user-observable outcomes through real providers; do not assert query key internals.
+- Stricter migrations: migration tests cover both fresh schema and upgrade from nullable/malformed legacy state.
+
 #### Pure validators
 
 If a form field validator has non-trivial logic, **extract it as pure fn** and test w/ `fast-check` in domain or shared. Don't test validation through Mantine `getInputProps` wiring.

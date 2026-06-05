@@ -13,7 +13,7 @@ import { CountingSection } from './CountingSection'
 import { EquipmentSection } from './EquipmentSection'
 import type { ExerciseDef, QuantifierType } from '../../../domain'
 
-type FormValues = {
+export type SaveExerciseFormValues = {
   name: string
   description: string
   quantifierType: QuantifierType
@@ -27,7 +27,7 @@ type Props = {
   exercise?: ExerciseDef
 }
 
-function buildInitialValues(exercise?: ExerciseDef): FormValues {
+function buildInitialValues(exercise?: ExerciseDef): SaveExerciseFormValues {
   if (exercise) {
     return {
       name: exercise.name,
@@ -50,7 +50,7 @@ export function SaveExerciseModal({ opened, onClose, exercise }: Props) {
   const isEdit = !!exercise
   const { data: equipmentList = [] } = useEquipmentList()
 
-  const form = useForm<FormValues>({
+  const form = useForm<SaveExerciseFormValues>({
     mode: 'controlled',
     initialValues: buildInitialValues(exercise),
     validate: {
@@ -77,7 +77,7 @@ export function SaveExerciseModal({ opened, onClose, exercise }: Props) {
     },
   })
 
-  function handleSubmit(values: FormValues) {
+  function handleSubmit(values: SaveExerciseFormValues) {
     setSubmitError(null)
 
     const input = {

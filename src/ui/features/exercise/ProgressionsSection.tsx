@@ -5,13 +5,14 @@ import { SaveProgressionModal } from '../progression/SaveProgressionModal'
 import type { ProgressionKind } from '../progression/saveProgressionState'
 import { useProgressionsByExercise } from '../progression/useProgressionsByExercise'
 import type { ExerciseDef, ProgressionDef } from '../../../domain'
+import { idValue } from '../../boundaries/domainValues'
 
 function stepCount(p: ProgressionDef): number {
   return p.body.volumeSets.length
 }
 
 export function ProgressionsSection({ exercise }: { exercise: ExerciseDef }) {
-  const { data: progressions = [], isLoading } = useProgressionsByExercise(exercise.id as string)
+  const { data: progressions = [], isLoading } = useProgressionsByExercise(idValue(exercise.id))
   const [addKind, setAddKind] = useState<ProgressionKind | null>(null)
   const [viewProgression, setViewProgression] = useState<ProgressionDef | null>(null)
 
@@ -46,7 +47,7 @@ export function ProgressionsSection({ exercise }: { exercise: ExerciseDef }) {
 
       {progressions.map(p => (
         <UnstyledButton
-          key={p.id as string}
+          key={idValue(p.id)}
           onClick={e => { e.stopPropagation(); setViewProgression(p) }}
         >
           <Card withBorder radius="sm" p="xs">

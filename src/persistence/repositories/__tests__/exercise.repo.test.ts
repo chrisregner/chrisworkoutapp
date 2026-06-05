@@ -94,4 +94,21 @@ describe('exercise.repo', () => {
     await expect(findExerciseDef(db, exercise.id)).rejects.toBeInstanceOf(EntityNotFoundError)
   })
 
+  it('rejects malformed rows with null should_combine_resistance instead of normalizing', async () => {
+    const db = await makeTestDb()
+    const id = newId()
+
+    await db.execute(sql`
+      ALTER TABLE exercise_defs ALTER COLUMN should_combine_resistance DROP NOT NULL
+    `)
+    await db.execute(sql`
+      INSERT INTO exercise_defs (
+        id, name, quantifier_type, resistance_equipment_id, should_combine_resistance
+      ) VALUES (
+        ${id}, 'Malformed', 'reps', NULL, NULL
+      )
+    `)
+
+    await expect(findExerciseDef(db, id)).rejects.toThrow()
+  })
 })

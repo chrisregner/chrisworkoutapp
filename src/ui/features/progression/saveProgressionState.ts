@@ -1,4 +1,5 @@
 import type { EquipmentDef, ExerciseDef, ProgressionDef, RestRange, VolumeSet, VolumeSetInput } from '../../../domain'
+import { idValue, numericValue } from '../../boundaries/domainValues'
 import type { RestRangeFormValue } from '../../components/RestRangeEditor'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -84,11 +85,11 @@ function labelForSource(
 function volumeSetToInputSource(vs: VolumeSet): VolumeSetInput['resistanceSource'] {
   return vs.resistanceSource.map(r => ({
     piece: {
-      ...(r.piece.pieceId !== undefined ? { pieceId: r.piece.pieceId as string } : {}),
-      resistance: r.piece.resistance as number,
-      totalQuantity: r.piece.totalQuantity as number,
+      ...(r.piece.pieceId !== undefined ? { pieceId: idValue(r.piece.pieceId) } : {}),
+      resistance: numericValue(r.piece.resistance),
+      totalQuantity: numericValue(r.piece.totalQuantity),
     },
-    quantityUsed: r.quantityUsed as number,
+    quantityUsed: numericValue(r.quantityUsed),
   }))
 }
 
@@ -140,7 +141,7 @@ export function cellIdFor(configId: string, sets: number, reps: number): string 
 function cellIdForSet(vs: VolumeSet, configs: ResistanceConfig[]): string {
   const src = volumeSetToInputSource(vs)
   const configId = findConfigId(configs, src) ?? ''
-  return cellIdFor(configId, vs.sets as number, vs.quantifierValue as number)
+  return cellIdFor(configId, numericValue(vs.sets), numericValue(vs.quantifierValue))
 }
 
 function deriveSelectedCells(
@@ -195,8 +196,8 @@ export function buildInitialState(
     // Trust the smart constructor: plannedSets/plannedReps are always present
     // and well-formed (non-empty, deduped, sorted) on persisted bodies. Read
     // them directly — no fallback to deriving from volumeSets.
-    const setsValues = progression.body.plannedSets.map(n => n as number)
-    const repValues = progression.body.plannedReps.map(n => n as number)
+    const setsValues = progression.body.plannedSets.map(numericValue)
+    const repValues = progression.body.plannedReps.map(numericValue)
     const selectedCells = deriveSelectedCells(progression, configs)
     const pairs = derivePairs(progression, configs)
     return {
@@ -232,13 +233,14 @@ export function buildInitialState(
   if (exercise.equipment && !exercise.equipment.isCombinable) {
     configs = exercise.equipment.pieces.map(piece => {
       const id = newConfigId()
-      const qty = piece.quantity as number
-      const label = `${piece.resistance as number}${exercise.equipment!.unit}${qty > 1 ? ` ×${qty}` : ''}`
+      const qty = numericValue(piece.quantity)
+      const resistance = numericValue(piece.resistance)
+      const label = `${resistance}${exercise.equipment!.unit}${qty > 1 ? ` ×${qty}` : ''}`
       return {
         id,
         label,
         source: [{
-          piece: { pieceId: piece.id as string, resistance: piece.resistance as number, totalQuantity: qty },
+          piece: { pieceId: idValue(piece.id), resistance, totalQuantity: qty },
           quantityUsed: qty,
         }],
       }

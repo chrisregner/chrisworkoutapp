@@ -160,6 +160,7 @@ async function getProgramDefById(db: Db, id: string): Promise<ProgramDef | null>
 
 export async function saveProgramDef(db: Db, def: ProgramDef): Promise<void> {
   const { program, microcycles, days, activities } = programDefToRows(def)
+  const programId = program.id
 
   await db.transaction(async tx => {
     await tx
@@ -171,7 +172,7 @@ export async function saveProgramDef(db: Db, def: ProgramDef): Promise<void> {
       })
 
     // Delete all child rows and reinsert — simpler than diffing for a small aggregate
-    await tx.delete(programMicrocycles).where(eq(programMicrocycles.programId, program.id!))
+    await tx.delete(programMicrocycles).where(eq(programMicrocycles.programId, programId))
 
     if (microcycles.length > 0) {
       await tx.insert(programMicrocycles).values(microcycles)

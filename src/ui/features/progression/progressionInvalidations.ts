@@ -5,8 +5,13 @@ export function invalidateProgressionAfterWrite(qc: QueryClient, exerciseId: str
   void qc.invalidateQueries({ queryKey: progressionKeys.byExercise(exerciseId) })
 }
 
-export function invalidateProgressionAfterDelete(qc: QueryClient, exerciseId: string) {
+export function invalidateProgressionAfterDelete(
+  qc: QueryClient,
+  exerciseId: string,
+  progressionId: string,
+) {
   void qc.invalidateQueries({ queryKey: progressionKeys.byExercise(exerciseId) })
+  void qc.removeQueries({ queryKey: progressionKeys.viewState(progressionId) })
 }
 
 /**

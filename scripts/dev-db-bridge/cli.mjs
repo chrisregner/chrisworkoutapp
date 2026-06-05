@@ -8,6 +8,7 @@ const DUPLICATE_COLUMNS = 'Live database bridge returned duplicate column names.
 
 export async function runCli({
   args,
+  bridgeSqlUrl = BRIDGE_SQL_URL,
   fetchImpl = fetch,
   readFileImpl = readFile,
   stdout = process.stdout,
@@ -30,7 +31,7 @@ export async function runCli({
   }
   let response
   try {
-    response = await fetchImpl(BRIDGE_SQL_URL, {
+    response = await fetchImpl(bridgeSqlUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sql }),

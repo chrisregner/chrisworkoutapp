@@ -1,5 +1,6 @@
 import { Checkbox, Fieldset, Select, Stack } from '@mantine/core'
 import type { UseFormReturnType } from '@mantine/form'
+import type { SaveExerciseFormValues } from './SaveExerciseModal'
 
 type EquipmentLike = {
   id: string
@@ -9,7 +10,7 @@ type EquipmentLike = {
 }
 
 type Props = {
-  form: UseFormReturnType<any>
+  form: UseFormReturnType<SaveExerciseFormValues>
   equipmentId: string | null
   equipmentSelectData: { value: string; label: string }[]
   selectedEquipment: EquipmentLike | null
