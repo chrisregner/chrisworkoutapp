@@ -2,36 +2,32 @@ import {
   Alert,
   Button,
   Container,
-  Group,
   Loader,
   Stack,
   Text,
-  Title,
 } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
 import { IconPlus } from '@tabler/icons-react'
-import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ListRow } from '../../components/ListRow'
+import { PageHeader } from '../../components/PageHeader'
+import { idValue } from '../../boundaries/domainValues'
 import { useEquipmentList } from './useEquipmentList'
-import { AddEquipmentModal } from './AddEquipmentModal'
-import { EquipmentCard } from './EquipmentCard'
-import { DeleteEquipmentModal } from './DeleteEquipmentModal'
-import type { EquipmentDef } from '../../../domain'
 
 export function EquipmentListPage() {
+  const navigate = useNavigate()
   const { data: items = [], isLoading, error } = useEquipmentList()
-  const [addModalOpen, { open: openAdd, close: closeAdd }] = useDisclosure(false)
-  const [editEquipment, setEditEquipment] = useState<EquipmentDef | null>(null)
-  const [deleteEquipment, setDeleteEquipment] = useState<EquipmentDef | null>(null)
 
   return (
     <Container size="sm" py="md">
       <Stack>
-        <Group justify="space-between" align="center">
-          <Title order={2}>Equipment</Title>
-          <Button leftSection={<IconPlus size={16} />} onClick={openAdd} size="sm">
-            Add
-          </Button>
-        </Group>
+        <PageHeader
+          title="Equipment"
+          actions={(
+            <Button component={Link} to="/equipments/new" leftSection={<IconPlus size={16} />} size="sm">
+              Add
+            </Button>
+          )}
+        />
 
         {isLoading && <Loader mx="auto" />}
         {error && <Alert color="red">{error.message}</Alert>}
@@ -43,29 +39,15 @@ export function EquipmentListPage() {
         )}
 
         {items.map(e => (
-          <EquipmentCard
-            key={e.id}
-            equipment={e}
-            onEdit={setEditEquipment}
-            onDelete={setDeleteEquipment}
+          <ListRow
+            key={idValue(e.id)}
+            title={e.name}
+            summary={`${e.pieces.length} piece${e.pieces.length !== 1 ? 's' : ''} · ${e.unit}`}
+            badges={e.isCombinable ? ['combinable'] : []}
+            onClick={() => navigate(`/equipments/${idValue(e.id)}`)}
           />
         ))}
       </Stack>
-
-      <AddEquipmentModal opened={addModalOpen} onClose={closeAdd} />
-
-      {editEquipment && (
-        <AddEquipmentModal
-          opened={!!editEquipment}
-          onClose={() => setEditEquipment(null)}
-          equipment={editEquipment}
-        />
-      )}
-
-      <DeleteEquipmentModal
-        equipment={deleteEquipment}
-        onClose={() => setDeleteEquipment(null)}
-      />
     </Container>
   )
 }

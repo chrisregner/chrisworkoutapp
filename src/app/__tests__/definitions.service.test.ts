@@ -171,6 +171,41 @@ describe('DefinitionsService', () => {
     expect(await findSortOrder(db, created.id as string)).toBeNull()
   })
 
+  it('getProgression returns a saved progression by id', async () => {
+    const db = await makeTestDb()
+    const service = freshService(db)
+
+    const ex = await service.createExercise({
+      name: 'Pushup',
+      quantifierType: 'reps',
+      equipmentId: null,
+    })
+    const created = await service.createProgression({
+      name: 'Readable progression',
+      exerciseId: ex.id as string,
+      body: {
+        kind: 'linear',
+        volumeSets: [{ sets: 3, quantifierValue: 5, resistanceSource: [] }],
+        plannedSets: [3],
+        plannedReps: [5],
+      },
+    })
+
+    const found = await service.getProgression(created.id as string)
+
+    expect(found.id).toBe(created.id)
+    expect(found.name).toBe('Readable progression')
+    expect(found.exercise.id).toBe(ex.id)
+    expect(found.body.kind).toBe('linear')
+  })
+
+  it('getProgression throws EntityNotFoundError for an unknown id', async () => {
+    const db = await makeTestDb()
+    const service = freshService(db)
+
+    await expect(service.getProgression(newId())).rejects.toBeInstanceOf(EntityNotFoundError)
+  })
+
   it('createProgression rolls back the progression row when the view-state write fails (transaction atomicity)', async () => {
     const db = await makeTestDb()
     const service = freshService(db)

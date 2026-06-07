@@ -1,124 +1,33 @@
 import {
   Alert,
-  Badge,
   Button,
-  Card,
-  Collapse,
   Container,
-  Divider,
-  Group,
   Loader,
   Stack,
   Text,
-  Title,
-  UnstyledButton,
 } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
-import { IconChevronDown, IconChevronUp, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react'
-import { useState } from 'react'
+import { IconPlus } from '@tabler/icons-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ListRow } from '../../components/ListRow'
+import { PageHeader } from '../../components/PageHeader'
+import { idValue } from '../../boundaries/domainValues'
 import { useExerciseList } from './useExerciseList'
-import { SaveExerciseModal } from './SaveExerciseModal'
-import { ProgressionsSection } from './ProgressionsSection'
-import { DeleteExerciseModal } from './DeleteExerciseModal'
-import type { ExerciseDef } from '../../../domain'
-
-function ExerciseCard({
-  exercise,
-  onEdit,
-  onDelete,
-}: {
-  exercise: ExerciseDef
-  onEdit: (e: ExerciseDef) => void
-  onDelete: (e: ExerciseDef) => void
-}) {
-  const [expanded, { toggle }] = useDisclosure(false)
-
-  return (
-    <Card withBorder radius="md" p={0}>
-      <UnstyledButton onClick={toggle} style={{ width: '100%' }} p="md">
-        <Group justify="space-between" align="flex-start" wrap="nowrap">
-          <Stack gap={2}>
-            <Text fw={600}>{exercise.name}</Text>
-            {exercise.description && (
-              <Text size="sm" c="dimmed">{exercise.description}</Text>
-            )}
-          </Stack>
-          <Group gap="xs" wrap="nowrap" align="center">
-            <Badge variant="light" size="sm">{exercise.quantifierType}</Badge>
-            {expanded ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
-          </Group>
-        </Group>
-      </UnstyledButton>
-      <Collapse in={expanded}>
-        <Divider />
-        <Stack gap="xs" p="md">
-          <Stack gap={4}>
-            <Text size="xs" c="dimmed" fw={500}>Tracked by</Text>
-            <Text size="sm">{exercise.quantifierType}</Text>
-          </Stack>
-          <Stack gap={4}>
-            <Text size="xs" c="dimmed" fw={500}>Equipment</Text>
-            {exercise.equipment ? (
-              <Stack gap={2}>
-                <Group gap="xs">
-                  <Text size="sm">{exercise.equipment.name}</Text>
-                  <Badge variant="light" size="xs">{exercise.equipment.unit}</Badge>
-                </Group>
-                <Text size="xs" c="dimmed">
-                  {exercise.equipment.pieces.length} piece{exercise.equipment.pieces.length !== 1 ? 's' : ''}
-                </Text>
-              </Stack>
-            ) : (
-              <Text size="sm" c="dimmed">None</Text>
-            )}
-          </Stack>
-          <Stack gap={4}>
-            <Text size="xs" c="dimmed" fw={500}>Combine resistance</Text>
-            <Text size="sm">{exercise.shouldCombineResistance ? 'Yes — adds piece resistances together' : 'No'}</Text>
-          </Stack>
-          <Divider />
-          <ProgressionsSection exercise={exercise} />
-          <Divider />
-          <Group gap="xs">
-            <Button
-              variant="subtle"
-              size="xs"
-              leftSection={<IconEdit size={14} />}
-              onClick={() => onEdit(exercise)}
-            >
-              Edit
-            </Button>
-            <Button
-              variant="subtle"
-              size="xs"
-              color="red"
-              leftSection={<IconTrash size={14} />}
-              onClick={() => onDelete(exercise)}
-            >
-              Delete
-            </Button>
-          </Group>
-        </Stack>
-      </Collapse>
-    </Card>
-  )
-}
 
 export function ExerciseListPage() {
+  const navigate = useNavigate()
   const { data: items = [], isLoading, error } = useExerciseList()
-  const [addModalOpen, { open: openAdd, close: closeAdd }] = useDisclosure(false)
-  const [editExercise, setEditExercise] = useState<ExerciseDef | null>(null)
-  const [deleteExercise, setDeleteExercise] = useState<ExerciseDef | null>(null)
 
   return (
     <Container size="sm" py="md">
       <Stack>
-        <Group justify="space-between" align="center">
-          <Title order={2}>Exercises</Title>
-          <Button leftSection={<IconPlus size={16} />} onClick={openAdd} size="sm">
-            Add
-          </Button>
-        </Group>
+        <PageHeader
+          title="Exercises"
+          actions={(
+            <Button component={Link} to="/exercises/new" leftSection={<IconPlus size={16} />} size="sm">
+              Add
+            </Button>
+          )}
+        />
 
         {isLoading && <Loader mx="auto" />}
         {error && <Alert color="red">{error.message}</Alert>}
@@ -129,30 +38,20 @@ export function ExerciseListPage() {
           </Text>
         )}
 
-        {items.map(e => (
-          <ExerciseCard
-            key={e.id}
-            exercise={e}
-            onEdit={setEditExercise}
-            onDelete={setDeleteExercise}
+        {items.map(exercise => (
+          <ListRow
+            key={idValue(exercise.id)}
+            title={exercise.name}
+            summary={
+              exercise.equipment
+                ? `${exercise.quantifierType} · ${exercise.equipment.name}`
+                : `${exercise.quantifierType} · bodyweight`
+            }
+            badges={exercise.shouldCombineResistance ? ['combines resistance'] : []}
+            onClick={() => navigate(`/exercises/${idValue(exercise.id)}`)}
           />
         ))}
       </Stack>
-
-      <SaveExerciseModal opened={addModalOpen} onClose={closeAdd} />
-
-      {editExercise && (
-        <SaveExerciseModal
-          opened={!!editExercise}
-          onClose={() => setEditExercise(null)}
-          exercise={editExercise}
-        />
-      )}
-
-      <DeleteExerciseModal
-        exercise={deleteExercise}
-        onClose={() => setDeleteExercise(null)}
-      />
     </Container>
   )
 }

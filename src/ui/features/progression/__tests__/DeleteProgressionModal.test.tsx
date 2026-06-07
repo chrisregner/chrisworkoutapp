@@ -12,7 +12,9 @@
  *   progression remains as-is (still in count: 0)
  */
 import { describe, it, expect } from 'vitest'
+import { Button } from '@mantine/core'
 import { screen, within } from '@testing-library/react'
+import { useNavigate } from 'react-router-dom'
 import { renderWithProviders } from '../../../testing/renderWithProviders'
 import { makeTestDb } from '../../../../persistence/testing'
 import { DefinitionsService } from '../../../../app'
@@ -21,8 +23,9 @@ import {
   saveSortOrder,
 } from '../../../../persistence/repositories'
 import { DeleteProgressionModal } from '../DeleteProgressionModal'
-import { SaveProgressionModal } from '../SaveProgressionModal'
 import type { ExerciseDef, ProgressionDef } from '../../../../domain'
+import { App } from '../../../App'
+import { idValue } from '../../../boundaries/domainValues'
 
 async function seedProgression(
   db: Awaited<ReturnType<typeof makeTestDb>>,
@@ -45,6 +48,16 @@ async function seedProgression(
     },
   })
   return { service, exercise, progression }
+}
+
+function ReopenProgressionRouteHarness({ progressionId }: { progressionId: string }) {
+  const navigate = useNavigate()
+  return (
+    <>
+      <Button onClick={() => navigate(`/progressions/${progressionId}`)}>Reopen progression</Button>
+      <App />
+    </>
+  )
 }
 
 describe('DeleteProgressionModal', () => {
@@ -133,14 +146,10 @@ describe('DeleteProgressionModal', () => {
       { column: 'resistance', direction: 'desc' },
     ])
 
-    const { user, rerender } = await renderWithProviders(
-      <SaveProgressionModal
-        opened
-        onClose={() => {}}
-        exercise={exercise}
-        progression={progression}
-      />,
-      { db },
+    const progressionId = idValue(progression.id)
+    const { user } = await renderWithProviders(
+      <ReopenProgressionRouteHarness progressionId={progressionId} />,
+      { db, route: `/progressions/${progressionId}` },
     )
 
     function visibleSortColumns(): string[] {
@@ -152,13 +161,7 @@ describe('DeleteProgressionModal', () => {
 
     await expect.poll(visibleSortColumns).toEqual(['Reps', 'Sets', 'Resistance'])
 
-    rerender(
-      <DeleteProgressionModal
-        progression={progression}
-        exerciseId={exercise.id as string}
-        onClose={() => {}}
-      />,
-    )
+    await user.click(await screen.findByRole('button', { name: /delete progression/i }))
 
     const dialog = await screen.findByRole('dialog', { name: /delete progression/i })
     await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
@@ -169,14 +172,7 @@ describe('DeleteProgressionModal', () => {
 
     await saveProgressionDef(db, progression)
 
-    rerender(
-      <SaveProgressionModal
-        opened
-        onClose={() => {}}
-        exercise={exercise}
-        progression={progression}
-      />,
-    )
+    await user.click(screen.getByRole('button', { name: /reopen progression/i }))
 
     await expect.poll(visibleSortColumns).toEqual(['Resistance', 'Sets', 'Reps'])
   })

@@ -1,15 +1,15 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// SaveProgressionModal behavior inventory
+// ProgressionBuilderPage behavior inventory
 //
 // Empty state
-// - when opened for a new progression with empty inputs, the progression grid
+// - when routed to a new progression with empty inputs, the progression grid
 //   shows its instructional hint
 //
 // Validation / blocked save
 // - when name is empty or no cells are selected, the Save button is disabled
-// Happy path (linear — the modal only builds linear progressions)
+// Happy path (linear — the route builds linear progressions by default)
 // - when the user fills name, sets, reps, picks a no-equipment resistance and
-//   selects a cell, Save persists the progression and the modal closes
+//   selects a cell, Save persists the progression and returns to exercise detail
 // - when the exercise has non-combinable equipment, toggling a piece button
 //   adds a config row to the grid and that row's cell saves through to the db
 //
@@ -17,10 +17,10 @@
 // - when the user opens the "Add configuration" draft, sets a piece quantity
 //   and confirms, a chip for the new config is shown
 // - when the user tries to confirm a duplicate combinable configuration, the
-//   modal surfaces "Configuration already added" without adding a duplicate
+//   builder surfaces "Configuration already added" without adding a duplicate
 //
 // Edit mode
-// - when opened with an existing progression, the modal renders in view mode
+// - when routed to an existing progression, the route renders in view mode
 //   with the existing name pre-filled and no Save button visible
 // - when the user clicks the Edit pencil, fields become editable and Save
 //   appears; clicking Cancel returns to view mode
@@ -28,16 +28,19 @@
 //   persisted values (no stale edits leak into the next edit session)
 // - when the user edits the name and saves, the persisted progression is
 //   updated
+// - regression: after saving an edit, returning to /progressions/:id through the
+//   same query client shows the updated detail, not the stale cached detail
+// - regression: editing an exercise refreshes cached progression detail exercise context
 //
 // View mode load round-trip — what the user sees reflects what was saved
-// - when opened on a saved progression, sets and reps chips and the grid's
+// - when rendered on a saved progression, sets and reps chips and the grid's
 //   numbered step cells reflect the saved volumeSets
-// - when opened on a progression for non-combinable equipment, only the
+// - when rendered on a progression for non-combinable equipment, only the
 //   saved pieces show as selected piece buttons
-// - when opened on a progression for combinable equipment, the saved
+// - when rendered on a progression for combinable equipment, the saved
 //   resistanceSource is rendered as a config chip (no Remove control in view)
-// - regression: when the modal is mounted-already-opened (production view
-//   pattern in ProgressionsSection), step cells still render for
+// - regression: when the builder is mounted directly from a detail route,
+//   step cells still render for
 //   non-combinable equipment
 //
 // Edit mode round-trip — changes to grid/equipment persist
@@ -48,14 +51,18 @@
 //
 // Delete
 // - when the user clicks the trash icon in view mode and confirms, the
-//   progression is removed and the modal closes
+//   progression is removed and the route returns to exercise detail
 // - when the user opens the delete confirm and cancels, the progression is
-//   kept and the view modal remains open
+//   kept and the view route remains open
+// - regression: after deleting from the route view, returning to /progressions/:id
+//   through the same query client shows not found, not stale cached detail
 //
 // Server error → human message
-// - when the exercise referenced by the modal is deleted before save, the
-//   modal surfaces the EntityNotFoundError message in an alert (typed error
+// - when the exercise referenced by the builder is deleted before save, the
+//   builder surfaces the EntityNotFoundError message in an alert (typed error
 //   bubbles as readable UI)
+// - regression: when route mode/id changes after a save error, the previous
+//   save mutation alert is cleared
 //
 // Heavy/Light
 // - when kind="heavyLight", picking a heavy cell then a light cell forms a
@@ -65,42 +72,41 @@
 // - invariant violation (heavy.resistance <= light.resistance, or
 //   light.volume <= heavy.volume) surfaces via the typed domain error in the
 //   Alert on Save; persistence is untouched
-// - opening an existing HeavyLight progression renders both halves with the
+// - viewing an existing HeavyLight progression renders both halves with the
 //   H{n}/L{n} step labels in view mode
 // - when the sets/reps chip backing the pendingHeavy cell is removed, the
 //   pending-heavy state clears (cell-validity filter)
-// - opening an existing HeavyLight progression on combinable equipment
+// - viewing an existing HeavyLight progression on combinable equipment
 //   renders both halves with H1/L1 labels and no Save (view mode)
 //
 // Rest ranges
 // - linear rest can be added, set-all from default, removed, and persisted
 // - invalid revealed linear rest disables Save and shows an inline error
-// - reopening a saved linear progression restores its rest range
-// - cancelling or closing linear rest edits restores persisted values
+// - returning to a saved linear progression restores its rest range
+// - cancelling linear rest edits or returning to the route restores persisted values
 // - heavy/light rest can be added with shared values and optional overrides
 // - a new heavy/light override copies the current shared range
 // - heavy/light overrides and the whole rest section can be removed
 // - saving heavy/light rest emits numeric shared and override ranges
-// - reopening a saved heavy/light progression restores shared and override ranges
-// - cancelling or closing heavy/light rest edits restores persisted values
+// - returning to a saved heavy/light progression restores shared and override ranges
+// - cancelling heavy/light rest edits or returning to the route restores persisted values
 // - invalid heavy/light override ordering disables Save and shows an inline error
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { describe, it, expect } from 'vitest'
-import { useState } from 'react'
 import { Button } from '@mantine/core'
 import { screen, waitFor, within } from '@testing-library/react'
+import { useNavigate } from 'react-router-dom'
 import { renderWithProviders } from '../../../testing/renderWithProviders'
-import { SaveProgressionModal } from '../SaveProgressionModal'
+import { App } from '../../../App'
 import { DefinitionsService } from '../../../../app'
 import type { EquipmentDef, ExerciseDef, ProgressionDef } from '../../../../domain'
 import { makeTestDb } from '../../../../persistence/testing'
+import { idValue } from '../../../boundaries/domainValues'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Tiny harness: provides a real "Open" button so the modal sees a mount-time
- *  closed → opened transition just like in production. */
-function ModalHarness({
+function progressionPath({
   exercise,
   progression,
   kind,
@@ -109,44 +115,79 @@ function ModalHarness({
   progression?: ProgressionDef
   kind?: 'linear' | 'heavyLight'
 }) {
-  const [opened, setOpened] = useState(false)
+  if (progression) return `/progressions/${idValue(progression.id)}`
+  return `/exercises/${idValue(exercise.id)}/progressions/new?kind=${kind ?? 'linear'}`
+}
+
+/** Tiny harness: provides a real "Open" button that navigates to the route
+ *  under test, then lets App render the route page through production routing. */
+function RouteHarness({
+  exercise,
+  progression,
+  kind,
+}: {
+  exercise: ExerciseDef
+  progression?: ProgressionDef
+  kind?: 'linear' | 'heavyLight'
+}) {
+  const navigate = useNavigate()
   return (
     <>
-      <Button onClick={() => setOpened(true)}>Open</Button>
-      <SaveProgressionModal
-        opened={opened}
-        onClose={() => setOpened(false)}
-        exercise={exercise}
-        progression={progression}
-        kind={kind}
-      />
+      <Button onClick={() => navigate(progressionPath({ exercise, progression, kind }))}>Open</Button>
+      <App />
     </>
   )
 }
 
-/** Mirrors ProgressionsSection's view-modal pattern: the modal is mounted
- *  conditionally and is already opened on mount (no closed → opened
- *  transition). Regression coverage for the case where the mount-time
- *  initialization path is the only one that runs. */
-function ConditionallyMountedModalHarness({
+function ProgressionExerciseInvalidationHarness({
   exercise,
   progression,
 }: {
   exercise: ExerciseDef
   progression: ProgressionDef
 }) {
-  const [view, setView] = useState<ProgressionDef | null>(null)
+  const navigate = useNavigate()
   return (
     <>
-      <Button onClick={() => setView(progression)}>Open</Button>
-      {view && (
-        <SaveProgressionModal
-          opened={!!view}
-          onClose={() => setView(null)}
-          exercise={exercise}
-          progression={view}
-        />
-      )}
+      <Button onClick={() => navigate(`/progressions/${idValue(progression.id)}`)}>Open progression</Button>
+      <Button onClick={() => navigate(`/exercises/${idValue(exercise.id)}/edit`)}>Edit exercise</Button>
+      <App />
+    </>
+  )
+}
+
+/** Mirrors ProgressionsSection's route-entry pattern: the page is mounted
+ *  directly from an initial route entry. */
+function DirectRouteHarness(_: {
+  progression: ProgressionDef
+}) {
+  return <App />
+}
+
+function RouteSwitchHarness({
+  firstExercise,
+  secondExercise,
+}: {
+  firstExercise: ExerciseDef
+  secondExercise: ExerciseDef
+}) {
+  const navigate = useNavigate()
+  return (
+    <>
+      <Button onClick={() => navigate(progressionPath({ exercise: firstExercise }))}>Open first</Button>
+      <Button onClick={() => navigate(progressionPath({ exercise: secondExercise }))}>Open second</Button>
+      <App />
+    </>
+  )
+}
+
+function KindSwitchHarness({ exercise }: { exercise: ExerciseDef }) {
+  const navigate = useNavigate()
+  return (
+    <>
+      <Button onClick={() => navigate(progressionPath({ exercise, kind: 'heavyLight' }))}>Open heavy/light</Button>
+      <Button onClick={() => navigate(progressionPath({ exercise, kind: 'linear' }))}>Open linear</Button>
+      <App />
     </>
   )
 }
@@ -224,7 +265,7 @@ function findCellButtonsForRow(rowLabel: RegExp): HTMLElement[] {
 }
 
 /** Add an integer value via a ChipList scoped under a fieldset (legend).
- *  `findByRole` retries until the Mantine Modal transition mounts content. */
+ *  `findByRole` retries until the route page finishes rendering the section. */
 async function addChip(user: ReturnType<typeof import('@testing-library/user-event').default.setup>, legend: RegExp, value: number) {
   const group = await screen.findByRole('group', { name: legend })
   const input = within(group).getByPlaceholderText(/e\.g\./i)
@@ -235,11 +276,11 @@ async function addChip(user: ReturnType<typeof import('@testing-library/user-eve
 
 // ── Tests ────────────────────────────────────────────────────────────────────
 
-describe('SaveProgressionModal', () => {
-  it('shows the empty progression-grid hint when opened with no inputs', async () => {
+describe('ProgressionBuilderPage', () => {
+  it('shows the empty progression-grid hint when routed to with no inputs', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -252,7 +293,7 @@ describe('SaveProgressionModal', () => {
   it('disables Save while name is empty or no cells are selected', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -265,10 +306,10 @@ describe('SaveProgressionModal', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
-  it('saves a new bodyweight + ad-hoc resistance progression and closes the modal', async () => {
+  it('saves a new bodyweight + ad-hoc resistance progression and returns to exercise detail', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -289,7 +330,7 @@ describe('SaveProgressionModal', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
-    // Modal closes → "Open" button (outside modal) remains and modal title is gone.
+    // Route returns → "Open" button (outside App) remains and builder title is gone.
     await waitFor(() => {
       expect(screen.queryByText('Add Progression')).not.toBeInTheDocument()
     })
@@ -302,10 +343,52 @@ describe('SaveProgressionModal', () => {
     expect(persisted[0]!.name).toBe('Linear A')
   })
 
+  it('refreshes cached exercise context after editing the exercise', async () => {
+    const { db, seed } = await seedFixtures()
+    const progression = await seed.service.createProgression({
+      name: 'Pushup Linear',
+      exerciseId: idValue(seed.exerciseBodyweight.id),
+      body: {
+        kind: 'linear',
+        volumeSets: [{
+          sets: 3,
+          quantifierValue: 5,
+          resistanceSource: [],
+        }],
+        plannedSets: [3],
+        plannedReps: [5],
+      },
+    })
+    const { user } = await renderWithProviders(
+      <ProgressionExerciseInvalidationHarness
+        exercise={seed.exerciseBodyweight}
+        progression={progression}
+      />,
+      { db },
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Open progression' }))
+    expect(await screen.findByRole('heading', { name: 'Progression' })).toBeInTheDocument()
+    expect(screen.getByText('Pushup')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Edit exercise' }))
+    expect(await screen.findByRole('heading', { name: /edit exercise/i })).toBeInTheDocument()
+    const name = screen.getByLabelText(/name/i)
+    await user.clear(name)
+    await user.type(name, 'Pushup Plus')
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+    expect(await screen.findByRole('heading', { name: 'Pushup Plus' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Open progression' }))
+    expect(await screen.findByRole('heading', { name: 'Progression' })).toBeInTheDocument()
+    expect(screen.getByText('Pushup Plus')).toBeInTheDocument()
+    expect(screen.queryByText('Pushup')).not.toBeInTheDocument()
+  })
+
   it('saves a non-combinable equipment selection by toggling a piece button', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} />,
+      <RouteHarness exercise={seed.exerciseFixed} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -339,7 +422,7 @@ describe('SaveProgressionModal', () => {
   it('adds a chip for a new combinable configuration via the draft form', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseCombinable} />,
+      <RouteHarness exercise={seed.exerciseCombinable} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -368,7 +451,7 @@ describe('SaveProgressionModal', () => {
   it('shows "Configuration already added" when a duplicate combinable config is confirmed', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseCombinable} />,
+      <RouteHarness exercise={seed.exerciseCombinable} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -413,7 +496,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -425,6 +508,28 @@ describe('SaveProgressionModal', () => {
     ).toBe('Existing Linear')
     // No Save button in view mode.
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
+
+  it('renders the direct edit route in edit mode with Save visible', async () => {
+    const { db, seed } = await seedFixtures()
+    const created = await seed.service.createProgression({
+      name: 'Direct Edit Linear',
+      exerciseId: idValue(seed.exerciseBodyweight.id),
+      body: {
+        kind: 'linear',
+        volumeSets: [
+          { sets: 3, quantifierValue: 5, resistanceSource: [] },
+        ],
+        plannedSets: [3],
+        plannedReps: [5],
+      },
+    })
+
+    await renderWithProviders(<App />, { db, route: `/progressions/${idValue(created.id)}/edit` })
+
+    expect(await screen.findByRole('heading', { name: 'Edit Progression' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveValue('Direct Edit Linear')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
   })
 
   it('enters edit mode from the pencil icon and returns to view on cancel', async () => {
@@ -442,7 +547,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -477,7 +582,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -520,7 +625,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -545,6 +650,48 @@ describe('SaveProgressionModal', () => {
     expect(persisted[0]!.id).toBe(created.id)
   })
 
+  it('returning to the detail route after editing shows the updated cached progression detail', async () => {
+    const { db, seed } = await seedFixtures()
+    const created = await seed.service.createProgression({
+      name: 'Stale Detail',
+      exerciseId: idValue(seed.exerciseBodyweight.id),
+      body: {
+        kind: 'linear',
+        volumeSets: [
+          { sets: 3, quantifierValue: 5, resistanceSource: [] },
+        ],
+        plannedSets: [3],
+        plannedReps: [5],
+      },
+    })
+
+    const { user } = await renderWithProviders(
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      { db, route: `/progressions/${idValue(created.id)}` },
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Progression' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveValue('Stale Detail')
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }))
+    const nameInput = await screen.findByLabelText('Name')
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Fresh Detail')
+    await addChip(user, /^reps$/i, 8)
+    await user.click(await screen.findByRole('button', { name: /Unloaded, 3 sets, 8 reps/i }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('heading', { name: 'Pushup' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+
+    expect(await screen.findByRole('heading', { name: 'Progression' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveValue('Fresh Detail')
+    expect(
+      screen.getByRole('button', { name: /Unloaded, 3 sets, 8 reps/i }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('view mode renders sets/reps chips and selected cells as numbered steps from the saved progression', async () => {
     const { db, seed } = await seedFixtures()
     const created = await seed.service.createProgression({
@@ -561,7 +708,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -607,7 +754,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} progression={created} />,
+      <RouteHarness exercise={seed.exerciseFixed} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -625,9 +772,9 @@ describe('SaveProgressionModal', () => {
     expect(cell).toHaveTextContent('1')
   })
 
-  it('regression: when modal mounts already opened (production view pattern), selected cells render for non-combinable equipment', async () => {
-    // The view modal in ProgressionsSection mounts conditionally with
-    // opened=true. Bug: random per-call config IDs in deriveConfigsFromProgression
+  it('regression: when the detail route mounts directly, selected cells render for non-combinable equipment', async () => {
+    // The detail route in ProgressionsSection mounts directly from navigation.
+    // Bug: random per-call config IDs in deriveConfigsFromProgression
     // caused selectedCells to reference IDs that didn't match the rendered
     // configs, and the cell-filter effect wiped them out. The bodyweight case
     // uses the constant UNLOADED_CONFIG_ID so does not reproduce; non-combinable
@@ -655,11 +802,10 @@ describe('SaveProgressionModal', () => {
         plannedReps: [5],
       },
     })
-    const { user } = await renderWithProviders(
-      <ConditionallyMountedModalHarness exercise={seed.exerciseFixed} progression={created} />,
-      { db },
+    await renderWithProviders(
+      <DirectRouteHarness progression={created} />,
+      { db, route: `/progressions/${idValue(created.id)}` },
     )
-    await user.click(screen.getByRole('button', { name: 'Open' }))
 
     const cell = await screen.findByRole('button', { name: /16kg, 3 sets, 5 reps/i })
     expect(cell).toHaveAttribute('aria-pressed', 'true')
@@ -691,7 +837,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseCombinable} progression={created} />,
+      <RouteHarness exercise={seed.exerciseCombinable} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -721,7 +867,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -776,7 +922,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} progression={created} />,
+      <RouteHarness exercise={seed.exerciseFixed} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -808,7 +954,7 @@ describe('SaveProgressionModal', () => {
     expect(pieceIds).toEqual([piece12.id as string, piece16.id as string].sort())
   })
 
-  it('deletes the progression and closes the modal when confirmed', async () => {
+  it('deletes the progression and returns to exercise detail when confirmed', async () => {
     const { db, seed } = await seedFixtures()
     const created = await seed.service.createProgression({
       name: 'To Be Deleted',
@@ -823,14 +969,14 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
 
     await user.click(await screen.findByRole('button', { name: /delete progression/i }))
 
-    // Confirm modal appears with its own Delete button.
+    // Confirm dialog appears with its own Delete button.
     const confirmDialog = await screen.findByRole('dialog', { name: /delete progression/i })
     await user.click(within(confirmDialog).getByRole('button', { name: 'Delete' }))
 
@@ -859,7 +1005,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -869,7 +1015,7 @@ describe('SaveProgressionModal', () => {
     const confirmDialog = await screen.findByRole('dialog', { name: /delete progression/i })
     await user.click(within(confirmDialog).getByRole('button', { name: 'Cancel' }))
 
-    // View modal still open.
+    // View route still open.
     expect(await screen.findByText('Progression')).toBeInTheDocument()
 
     const persisted = await seed.service.listProgressionsByExercise(
@@ -878,10 +1024,46 @@ describe('SaveProgressionModal', () => {
     expect(persisted).toHaveLength(1)
   })
 
+  it('returning to the detail route after deleting shows not found instead of stale cached detail', async () => {
+    const { db, seed } = await seedFixtures()
+    const created = await seed.service.createProgression({
+      name: 'Cached Delete',
+      exerciseId: idValue(seed.exerciseBodyweight.id),
+      body: {
+        kind: 'linear',
+        volumeSets: [
+          { sets: 3, quantifierValue: 5, resistanceSource: [] },
+        ],
+        plannedSets: [3],
+        plannedReps: [5],
+      },
+    })
+    const progressionId = idValue(created.id)
+    const { user } = await renderWithProviders(
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      { db, route: `/progressions/${progressionId}` },
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Progression' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveValue('Cached Delete')
+
+    await user.click(await screen.findByRole('button', { name: /delete progression/i }))
+    const confirmDialog = await screen.findByRole('dialog', { name: /delete progression/i })
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('heading', { name: 'Pushup' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+
+    const alert = await screen.findByRole('alert', undefined, { timeout: 10000 })
+    expect(alert).toHaveTextContent(`progression ${progressionId} not found`)
+    expect(screen.queryByDisplayValue('Cached Delete')).not.toBeInTheDocument()
+  })
+
   it('surfaces an EntityNotFoundError as a readable Alert when save fails', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -894,7 +1076,7 @@ describe('SaveProgressionModal', () => {
     const cells = findCellButtonsForRow(/^Unloaded, 3 sets,/i)
     await user.click(cells[0]!)
 
-    // Delete the exercise out from under the modal. The modal already holds a
+    // Delete the exercise out from under the builder. The builder already holds a
     // domain object reference, but the service will fail on save because the
     // referenced row no longer exists.
     await seed.service.deleteExercise(seed.exerciseBodyweight.id as string)
@@ -902,9 +1084,62 @@ describe('SaveProgressionModal', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     // EntityNotFoundError message contains the kind ("exercise") and id —
-    // the Alert is the only red surface in the modal.
+    // the Alert is the only red surface in the builder.
     const alert = await screen.findByRole('alert')
     expect(alert.textContent ?? '').toMatch(/exercise/i)
+  })
+
+  it('clears a save error alert when navigating to a different builder route', async () => {
+    const { db, seed } = await seedFixtures()
+    const { user } = await renderWithProviders(
+      <RouteSwitchHarness
+        firstExercise={seed.exerciseBodyweight}
+        secondExercise={seed.exerciseFixed}
+      />,
+      { db },
+    )
+    await user.click(screen.getByRole('button', { name: 'Open first' }))
+
+    await user.type(await screen.findByLabelText('Name'), 'Doomed')
+    await addChip(user, /^sets$/i, 3)
+    await addChip(user, /^reps$/i, 5)
+    expect((await screen.findAllByText(/Unloaded/i)).length).toBeGreaterThan(0)
+    const cells = findCellButtonsForRow(/^Unloaded, 3 sets,/i)
+    await user.click(cells[0]!)
+
+    await seed.service.deleteExercise(idValue(seed.exerciseBodyweight.id))
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/exercise/i)
+
+    await user.click(screen.getByRole('button', { name: 'Open second' }))
+
+    expect(await screen.findByRole('heading', { name: 'Add Progression' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('clears a save error alert when only the builder route kind changes', async () => {
+    const { db, seed } = await seedFixtures()
+    const { user } = await renderWithProviders(
+      <KindSwitchHarness exercise={seed.exerciseFixed} />,
+      { db },
+    )
+    await user.click(screen.getByRole('button', { name: 'Open heavy/light' }))
+
+    await user.type(await screen.findByLabelText('Name'), 'Bad HL')
+    await addChip(user, /^sets$/i, 3)
+    await addChip(user, /^reps$/i, 5)
+    await addChip(user, /^reps$/i, 8)
+    await user.click(await screen.findByRole('button', { name: /^12kg, 3 sets, 5 reps,/i }))
+    await user.click(await screen.findByRole('button', { name: /^16kg, 3 sets, 8 reps,/i }))
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/heavy\.resistance must exceed light\.resistance/i)
+
+    await user.click(screen.getByRole('button', { name: 'Open linear' }))
+
+    expect(await screen.findByRole('heading', { name: 'Add Progression' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   // ── Heavy/Light ───────────────────────────────────────────────────────────
@@ -912,7 +1147,7 @@ describe('SaveProgressionModal', () => {
   it('saves a heavy/light progression: tap heavy cell, then light cell, then Save', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
+      <RouteHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -971,7 +1206,7 @@ describe('SaveProgressionModal', () => {
   it('re-tapping the pending heavy cell unsets it', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
+      <RouteHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -995,7 +1230,7 @@ describe('SaveProgressionModal', () => {
   it('clicking ✕ on a step list row removes that pair', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
+      <RouteHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1020,7 +1255,7 @@ describe('SaveProgressionModal', () => {
   it('surfaces the HeavyLight invariant violation as an Alert when Save is attempted with an invalid pair', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
+      <RouteHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1052,7 +1287,7 @@ describe('SaveProgressionModal', () => {
   it('clears pendingHeavy when its backing sets chip is removed mid-edit', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
+      <RouteHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1074,7 +1309,7 @@ describe('SaveProgressionModal', () => {
     expect(screen.queryByText(/heavy half selected/i)).not.toBeInTheDocument()
   })
 
-  it('opens an existing heavy/light progression on combinable equipment in view mode with H1/L1 labels', async () => {
+  it('views an existing heavy/light progression on combinable equipment in view mode with H1/L1 labels', async () => {
     const { db, seed } = await seedFixtures()
     const piece10 = seed.equipmentCombinable.pieces.find(p => (p.resistance as number) === 10)!
     const piece5 = seed.equipmentCombinable.pieces.find(p => (p.resistance as number) === 5)!
@@ -1118,7 +1353,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseCombinable} progression={created} />,
+      <RouteHarness exercise={seed.exerciseCombinable} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1135,7 +1370,7 @@ describe('SaveProgressionModal', () => {
 
   // ── Cell reuse: same cell as heavy in one step and light in another ────────
 
-  it('opens an existing HL progression where a cell is reused across steps and shows multi-role badges', async () => {
+  it('views an existing HL progression where a cell is reused across steps and shows multi-role badges', async () => {
     const { db, seed } = await seedFixtures()
     const piece10 = seed.equipmentCombinable.pieces.find(p => (p.resistance as number) === 10)!
     const piece5 = seed.equipmentCombinable.pieces.find(p => (p.resistance as number) === 5)!
@@ -1178,7 +1413,7 @@ describe('SaveProgressionModal', () => {
     })
 
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseCombinable} progression={created} />,
+      <RouteHarness exercise={seed.exerciseCombinable} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1197,7 +1432,7 @@ describe('SaveProgressionModal', () => {
   it('authors a new HL progression where the same cell is H1 and L2; saves and round-trips', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseCombinable} kind="heavyLight" />,
+      <RouteHarness exercise={seed.exerciseCombinable} kind="heavyLight" />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1271,13 +1506,13 @@ describe('SaveProgressionModal', () => {
   })
 
   // ── Bug 1 regression: plannedSets/plannedReps survive save+reload ────────
-  it('preserves the full set/rep axes the user authored when reopening a saved progression', async () => {
+  it('preserves the full set/rep axes the user authored when returning to a saved progression', async () => {
     // Author a grid with setsValues=[3,5,8] and repValues=[5,8], but only
-    // select one cell. Before the fix, reopening derived axes from the saved
+    // select one cell. Before the fix, route re-entry derived axes from the saved
     // volumeSets and the unselected axes vanished.
     const { db, seed } = await seedFixtures()
     const { user, unmount } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1298,7 +1533,7 @@ describe('SaveProgressionModal', () => {
       expect(screen.queryByText('Add Progression')).not.toBeInTheDocument()
     })
 
-    // Reload the persisted progression and reopen the modal with it.
+    // Reload the persisted progression and return to the route with it.
     const persisted = await seed.service.listProgressionsByExercise(
       seed.exerciseBodyweight.id as string,
     )
@@ -1307,7 +1542,7 @@ describe('SaveProgressionModal', () => {
     // Tear the first tree down so the second render starts clean.
     unmount()
     const { user: user2 } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user2.click(screen.getByRole('button', { name: 'Open' }))
@@ -1333,7 +1568,7 @@ describe('SaveProgressionModal', () => {
   })
 
   // ── Bug 2 regression: sort order persists in its own table ───────────────
-  it('persists sort-order changes and restores them on next open', async () => {
+  it('persists sort-order changes and restores them on the next route visit', async () => {
     const { db, seed } = await seedFixtures()
     const created = await seed.service.createProgression({
       name: 'Sortable',
@@ -1346,9 +1581,9 @@ describe('SaveProgressionModal', () => {
       },
     })
 
-    // First mount: open the modal, flip Resistance from asc → desc.
+    // First mount: visit the route, flip Resistance from asc → desc.
     const { user, unmount } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1372,12 +1607,12 @@ describe('SaveProgressionModal', () => {
     unmount()
 
     const { user: user2 } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user2.click(await screen.findByRole('button', { name: 'Open' }))
 
-    // After reopen, the Resistance row still shows the descending toggle.
+    // After returning, the Resistance row still shows the descending toggle.
     const sortFieldset2 = await screen.findByRole('group', {
       name: /row \/ column sort priority/i,
     })
@@ -1388,13 +1623,13 @@ describe('SaveProgressionModal', () => {
   })
 
   // ── Bug regression: sort order chosen during create is persisted ─────────
-  it('persists sort-order chosen during create and restores it on next open', async () => {
+  it('persists sort-order chosen during create and restores it on the next route visit', async () => {
     // Author a new progression, flip Resistance direction asc → desc BEFORE
-    // saving, then save. Reopen the persisted progression — the descending
+    // saving, then save. Return to the persisted progression; the descending
     // choice must survive.
     const { db, seed } = await seedFixtures()
     const { user, unmount } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1428,7 +1663,7 @@ describe('SaveProgressionModal', () => {
 
     unmount()
     const { user: user2 } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user2.click(await screen.findByRole('button', { name: 'Open' }))
@@ -1442,7 +1677,7 @@ describe('SaveProgressionModal', () => {
     ).toBeInTheDocument()
   })
 
-  it('opens an existing heavy/light progression in view mode with H1/L1 step labels', async () => {
+  it('views an existing heavy/light progression in view mode with H1/L1 step labels', async () => {
     const { db, seed } = await seedFixtures()
     const piece16 = seed.equipmentFixed.pieces.find(p => (p.resistance as number) === 16)!
     const piece12 = seed.equipmentFixed.pieces.find(p => (p.resistance as number) === 12)!
@@ -1482,7 +1717,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} progression={created} />,
+      <RouteHarness exercise={seed.exerciseFixed} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1506,7 +1741,7 @@ describe('SaveProgressionModal', () => {
   it('adds, sets all, removes, and persists linear rest between sets', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1543,7 +1778,7 @@ describe('SaveProgressionModal', () => {
   it('disables Save and shows an inline error while revealed linear rest is invalid', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1558,10 +1793,10 @@ describe('SaveProgressionModal', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
-  it('restores saved linear rest when reopened', async () => {
+  it('restores saved linear rest on route re-entry', async () => {
     const { db, seed } = await seedFixtures()
     const created = await seed.service.createProgression({
-      name: 'Linear Rest Reopen',
+      name: 'Linear Rest Route Return',
       exerciseId: seed.exerciseBodyweight.id as string,
       body: {
         kind: 'linear',
@@ -1572,7 +1807,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1582,7 +1817,7 @@ describe('SaveProgressionModal', () => {
     expect(screen.getByLabelText('Rest Max')).toHaveValue('120')
   })
 
-  it('restores persisted linear rest after Cancel and after closing and reopening', async () => {
+  it('restores persisted linear rest after Cancel and after navigating away and back', async () => {
     const { db, seed } = await seedFixtures()
     const created = await seed.service.createProgression({
       name: 'Linear Rest Reset',
@@ -1596,7 +1831,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseBodyweight} progression={created} />,
+      <RouteHarness exercise={seed.exerciseBodyweight} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1620,7 +1855,7 @@ describe('SaveProgressionModal', () => {
   it('adds heavy/light overrides by copying shared rest and removes overrides independently', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
+      <RouteHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1649,7 +1884,7 @@ describe('SaveProgressionModal', () => {
   it('persists heavy/light shared rest and overrides as numeric ranges', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
+      <RouteHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1687,7 +1922,7 @@ describe('SaveProgressionModal', () => {
   it('disables Save and shows an inline error while a heavy/light override ordering is invalid', async () => {
     const { db, seed } = await seedFixtures()
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
+      <RouteHarness exercise={seed.exerciseFixed} kind="heavyLight" />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1710,12 +1945,12 @@ describe('SaveProgressionModal', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
-  it('restores saved heavy/light shared rest and overrides when reopened', async () => {
+  it('restores saved heavy/light shared rest and overrides on route re-entry', async () => {
     const { db, seed } = await seedFixtures()
     const piece16 = seed.equipmentFixed.pieces.find(p => (p.resistance as number) === 16)!
     const piece12 = seed.equipmentFixed.pieces.find(p => (p.resistance as number) === 12)!
     const created = await seed.service.createProgression({
-      name: 'HL Rest Reopen',
+      name: 'HL Rest Route Return',
       exerciseId: seed.exerciseFixed.id as string,
       body: {
         kind: 'heavyLight',
@@ -1738,7 +1973,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} progression={created} />,
+      <RouteHarness exercise={seed.exerciseFixed} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
@@ -1748,7 +1983,7 @@ describe('SaveProgressionModal', () => {
     expect(screen.queryByLabelText('Light override Default')).not.toBeInTheDocument()
   })
 
-  it('restores persisted heavy/light rest after Cancel and after closing and reopening', async () => {
+  it('restores persisted heavy/light rest after Cancel and after navigating away and back', async () => {
     const { db, seed } = await seedFixtures()
     const piece16 = seed.equipmentFixed.pieces.find(p => (p.resistance as number) === 16)!
     const piece12 = seed.equipmentFixed.pieces.find(p => (p.resistance as number) === 12)!
@@ -1776,7 +2011,7 @@ describe('SaveProgressionModal', () => {
       },
     })
     const { user } = await renderWithProviders(
-      <ModalHarness exercise={seed.exerciseFixed} progression={created} />,
+      <RouteHarness exercise={seed.exerciseFixed} progression={created} />,
       { db },
     )
     await user.click(screen.getByRole('button', { name: 'Open' }))
