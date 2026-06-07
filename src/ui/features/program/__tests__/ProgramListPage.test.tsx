@@ -4,9 +4,9 @@
  * - Empty state: when no programs exist, renders an empty-state message.
  * - List: when programs exist, renders their names with microcycle/day counts.
  * - HL badge: program with a heavy/light exercise slot shows the badge.
- * - Delete flow: clicking Delete opens a confirm modal; confirming removes the program.
+ * - Delete flow: choosing Delete from row actions opens a confirm modal; confirming removes the program.
  * - Add navigation: clicking Add navigates to /programs/new (edit page renders).
- * - Edit navigation: clicking Edit navigates to /programs/:id/edit (edit page renders).
+ * - Edit navigation: choosing Edit from row actions navigates to /programs/:id/edit (edit page renders).
  */
 
 import { describe, it, expect } from 'vitest'
@@ -23,6 +23,7 @@ import { makeTestDb } from '../../../../persistence/testing'
 import { DbProvider } from '../../../providers/DbProvider'
 import { QueryProvider } from '../../../providers/QueryProvider'
 import { AppServicesProvider } from '../../../providers/AppServicesProvider'
+import { idValue, numericValue } from '../../../boundaries/domainValues'
 
 async function seedProgram(db: Awaited<ReturnType<typeof makeTestDb>>, name = 'Test Program') {
   const defsSvc = new DefinitionsService(db)
@@ -43,7 +44,7 @@ async function seedProgram(db: Awaited<ReturnType<typeof makeTestDb>>, name = 'T
             activities: [
               {
                 kind: 'exercise',
-                exerciseId: ex.id as string,
+                exerciseId: idValue(ex.id),
                 fallback: { sets: 3, quantifierValue: 5 },
               },
             ],
@@ -65,17 +66,19 @@ async function seedHLProgram(db: Awaited<ReturnType<typeof makeTestDb>>) {
       { resistance: 10, quantity: 2, position: 1 },
     ],
   })
-  const lightPiece = eq.pieces[0]!
-  const heavyPiece = eq.pieces[1]!
+  const [lightPiece, heavyPiece] = eq.pieces
+  if (lightPiece === undefined || heavyPiece === undefined) {
+    throw new Error('Expected heavy/light equipment fixture to create two pieces')
+  }
   const ex = await defsSvc.createExercise({
     name: 'Deadlift',
     quantifierType: 'reps',
-    equipmentId: eq.id as string,
+    equipmentId: idValue(eq.id),
     shouldCombineResistance: false,
   })
   const prog = await defsSvc.createProgression({
     name: 'HL Deadlift',
-    exerciseId: ex.id as string,
+    exerciseId: idValue(ex.id),
     body: {
       kind: 'heavyLight',
       plannedSets: [1, 3],
@@ -85,11 +88,11 @@ async function seedHLProgram(db: Awaited<ReturnType<typeof makeTestDb>>) {
           // heavy: 10kg × 1 set × 5 reps = 50; light: 5kg × 3 sets × 5 reps = 75 ✓
           heavy: {
             sets: 1, quantifierValue: 5,
-            resistanceSource: [{ piece: { pieceId: heavyPiece.id as string, resistance: heavyPiece.resistance as number, totalQuantity: heavyPiece.quantity as number }, quantityUsed: 1 }],
+            resistanceSource: [{ piece: { pieceId: idValue(heavyPiece.id), resistance: numericValue(heavyPiece.resistance), totalQuantity: numericValue(heavyPiece.quantity) }, quantityUsed: 1 }],
           },
           light: {
             sets: 3, quantifierValue: 5,
-            resistanceSource: [{ piece: { pieceId: lightPiece.id as string, resistance: lightPiece.resistance as number, totalQuantity: lightPiece.quantity as number }, quantityUsed: 1 }],
+            resistanceSource: [{ piece: { pieceId: idValue(lightPiece.id), resistance: numericValue(lightPiece.resistance), totalQuantity: numericValue(lightPiece.quantity) }, quantityUsed: 1 }],
           },
         },
       ],
@@ -107,8 +110,8 @@ async function seedHLProgram(db: Awaited<ReturnType<typeof makeTestDb>>) {
             activities: [
               {
                 kind: 'exercise',
-                exerciseId: ex.id as string,
-                progressionId: prog.id as string,
+                exerciseId: idValue(ex.id),
+                progressionId: idValue(prog.id),
                 hlPick: 'heavy',
               },
             ],
@@ -150,7 +153,8 @@ describe('ProgramListPage', () => {
     const { user } = await renderWithProviders(<ProgramListPage />, { db })
 
     await screen.findByText('Delete Me')
-    await user.click(screen.getByRole('button', { name: /^delete$/i }))
+    await user.click(screen.getByRole('button', { name: 'Delete Me actions' }))
+    await user.click(screen.getByRole('menuitem', { name: /^delete$/i }))
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Delete Me')).toBeInTheDocument()
@@ -182,7 +186,7 @@ describe('ProgramListPage', () => {
       </MantineProvider>,
     )
 
-    await user.click(await screen.findByRole('button', { name: /^add$/i }))
+    await user.click(await screen.findByRole('link', { name: /^add$/i }))
     expect(await screen.findByText(/new program/i)).toBeInTheDocument()
   })
 
@@ -209,7 +213,8 @@ describe('ProgramListPage', () => {
     )
 
     await screen.findByText('My Program')
-    await user.click(screen.getByRole('button', { name: /^edit$/i }))
+    await user.click(screen.getByRole('button', { name: 'My Program actions' }))
+    await user.click(screen.getByRole('menuitem', { name: /^edit$/i }))
     expect(await screen.findByText(/edit program/i)).toBeInTheDocument()
   })
 })

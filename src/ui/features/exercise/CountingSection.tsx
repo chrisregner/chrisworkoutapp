@@ -1,6 +1,6 @@
 import { Fieldset, SegmentedControl, Stack, Text } from '@mantine/core'
 import type { UseFormReturnType } from '@mantine/form'
-import type { SaveExerciseFormValues } from './SaveExerciseModal'
+import type { SaveExerciseFormValues } from './ExerciseForm'
 
 type Props = {
   form: UseFormReturnType<SaveExerciseFormValues>

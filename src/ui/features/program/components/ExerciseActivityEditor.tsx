@@ -12,6 +12,7 @@ import { useExerciseList } from '../../exercise/useExerciseList'
 import { useProgressionsByExercise } from '../../progression/useProgressionsByExercise'
 import { heavyLightPickFromValue, idValue, slotRoleFromSelect } from '../../../boundaries/domainValues'
 import type { ExerciseActivityForm } from '../programFormTypes'
+import { positiveWholeNumberFormError } from '../programFormValidation'
 import { FreestyleRestEditor } from './FreestyleRestEditor'
 
 type Props = {
@@ -33,13 +34,14 @@ export function ExerciseActivityEditor({ activity, activityLabel, controls, onCh
   const selectedProgression = activity.progressionId
     ? progressions.find(p => idValue(p.id) === activity.progressionId)
     : undefined
-  const isHL = selectedProgression?.body.kind === 'heavyLight'
+  const isHL = activity.progressionKind === 'heavyLight' || selectedProgression?.body.kind === 'heavyLight'
 
   function handleExerciseChange(newExerciseId: string | null) {
     onChange({
       ...activity,
       exerciseId: newExerciseId ?? '',
       progressionId: '',
+      progressionKind: '',
       hlPick: '',
     })
   }
@@ -50,6 +52,7 @@ export function ExerciseActivityEditor({ activity, activityLabel, controls, onCh
     onChange({
       ...activity,
       progressionId,
+      progressionKind: progression?.body.kind ?? '',
       hlPick: progression?.body.kind === 'heavyLight' ? activity.hlPick : '',
     })
   }
@@ -131,7 +134,7 @@ export function ExerciseActivityEditor({ activity, activityLabel, controls, onCh
               min={1}
               value={Number(activity.fallbackSets) || ''}
               onChange={fallbackSets => onChange({ ...activity, fallbackSets: String(fallbackSets ?? '') })}
-              error={!activity.fallbackSets ? 'Required' : undefined}
+              error={positiveWholeNumberFormError(activity.fallbackSets)}
             />
             <NumberInput
               label="Reps / seconds"
@@ -141,7 +144,7 @@ export function ExerciseActivityEditor({ activity, activityLabel, controls, onCh
               onChange={fallbackQuantifierValue =>
                 onChange({ ...activity, fallbackQuantifierValue: String(fallbackQuantifierValue ?? '') })
               }
-              error={!activity.fallbackQuantifierValue ? 'Required' : undefined}
+              error={positiveWholeNumberFormError(activity.fallbackQuantifierValue)}
             />
           </Group>
           <FreestyleRestEditor

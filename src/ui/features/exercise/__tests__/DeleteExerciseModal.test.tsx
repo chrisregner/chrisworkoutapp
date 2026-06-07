@@ -5,17 +5,20 @@
  *  - Happy path: when Delete is confirmed, the exercise is removed and onClose is called.
  *  - Navigation: when Cancel is clicked, onClose is called and the exercise still exists.
  *  - Display: the prompt names the exercise being deleted.
- *  - Cross-screen invariant: when an exercise is deleted from the list page, the row disappears from the list.
+ *  - Cross-screen invariant: when an exercise is deleted from the detail page, the row disappears from the list.
  */
 
 import { describe, it, expect } from 'vitest'
+import { Button } from '@mantine/core'
 import { screen, within, waitFor } from '@testing-library/react'
+import { useNavigate } from 'react-router-dom'
 import { DeleteExerciseModal } from '../DeleteExerciseModal'
-import { ExerciseListPage } from '../ExerciseListPage'
 import { renderWithProviders } from '../../../testing/renderWithProviders'
 import { DefinitionsService } from '../../../../app'
-import { type ExerciseDef } from '../../../../domain'
+import { type ExerciseDef, type ProgressionDef } from '../../../../domain'
 import { makeTestDb } from '../../../../persistence/testing'
+import { App } from '../../../App'
+import { idValue } from '../../../boundaries/domainValues'
 
 async function seedExercise(
   db: Awaited<ReturnType<typeof makeTestDb>>,
@@ -27,6 +30,46 @@ async function seedExercise(
     quantifierType: 'reps',
     equipmentId: null,
   })
+}
+
+async function seedExerciseWithProgression(
+  db: Awaited<ReturnType<typeof makeTestDb>>,
+): Promise<{ exercise: ExerciseDef; progression: ProgressionDef }> {
+  const service = new DefinitionsService(db)
+  const exercise = await service.createExercise({
+    name: 'Cascade Parent',
+    quantifierType: 'reps',
+    equipmentId: null,
+  })
+  const progression = await service.createProgression({
+    name: 'Stale Cached Progression',
+    exerciseId: idValue(exercise.id),
+    body: {
+      kind: 'linear',
+      volumeSets: [{ sets: 3, quantifierValue: 5, resistanceSource: [] }],
+      plannedSets: [3],
+      plannedReps: [5],
+    },
+  })
+
+  return { exercise, progression }
+}
+
+function ExerciseDeleteCacheHarness({
+  exerciseId,
+  progressionId,
+}: {
+  exerciseId: string
+  progressionId: string
+}) {
+  const navigate = useNavigate()
+  return (
+    <>
+      <Button onClick={() => navigate(`/exercises/${exerciseId}`)}>Open exercise</Button>
+      <Button onClick={() => navigate(`/progressions/${progressionId}`)}>Reopen progression</Button>
+      <App />
+    </>
+  )
 }
 
 describe('DeleteExerciseModal', () => {
@@ -90,14 +133,17 @@ describe('DeleteExerciseModal', () => {
     expect(within(dialog).getByText('Named Move')).toBeInTheDocument()
   })
 
-  it('removes the deleted exercise from the list page after confirmation', async () => {
+  it('removes the deleted exercise from the list page after confirmation from detail', async () => {
     const db = await makeTestDb()
-    await seedExercise(db, 'Disappearing Move')
+    const exercise = await seedExercise(db, 'Disappearing Move')
 
-    const { user } = await renderWithProviders(<ExerciseListPage />, { db })
+    const { user } = await renderWithProviders(<App />, {
+      db,
+      route: `/exercises/${idValue(exercise.id)}`,
+    })
 
-    await user.click(await screen.findByText('Disappearing Move'))
-    await user.click(await screen.findByRole('button', { name: /^delete$/i }))
+    await user.click(await screen.findByRole('button', { name: /exercise actions/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
 
     // Now in delete modal — confirm.
     const heading = await screen.findByRole('heading', { name: /delete exercise/i })
@@ -108,5 +154,37 @@ describe('DeleteExerciseModal', () => {
       expect(screen.queryByText('Disappearing Move')).not.toBeInTheDocument()
     })
     expect(await screen.findByText(/no exercises yet/i)).toBeInTheDocument()
+  })
+
+  it('evicts cached progression detail routes when deleting the owning exercise', async () => {
+    const db = await makeTestDb()
+    const { exercise, progression } = await seedExerciseWithProgression(db)
+    const exerciseId = idValue(exercise.id)
+    const progressionId = idValue(progression.id)
+
+    const { user } = await renderWithProviders(
+      <ExerciseDeleteCacheHarness
+        exerciseId={exerciseId}
+        progressionId={progressionId}
+      />,
+      { db, route: `/progressions/${progressionId}` },
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Progression' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveValue('Stale Cached Progression')
+
+    await user.click(screen.getByRole('button', { name: 'Open exercise' }))
+    await user.click(await screen.findByRole('button', { name: /exercise actions/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
+    const dialog = await screen.findByRole('dialog', { name: /delete exercise/i })
+    await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
+
+    expect(await screen.findByText(/no exercises yet/i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Reopen progression' }))
+
+    const alert = await screen.findByRole('alert', undefined, { timeout: 10000 })
+    expect(alert).toHaveTextContent(`progression ${progressionId} not found`)
+    expect(screen.queryByDisplayValue('Stale Cached Progression')).not.toBeInTheDocument()
   })
 })

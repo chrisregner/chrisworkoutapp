@@ -15,6 +15,7 @@ export type ExerciseActivityForm = {
   exerciseId: string
   role: SlotRole
   progressionId: string
+  progressionKind: '' | 'linear' | 'heavyLight'
   hlPick: '' | 'heavy' | 'light'
   fallbackSets: string
   fallbackQuantifierValue: string
@@ -56,6 +57,7 @@ export function defaultExerciseActivity(): ExerciseActivityForm {
     exerciseId: '',
     role: 'main',
     progressionId: '',
+    progressionKind: '',
     hlPick: '',
     fallbackSets: '3',
     fallbackQuantifierValue: '8',

@@ -155,6 +155,12 @@ export class DefinitionsService {
     return listProgressionsByExercise(this.db, exerciseId)
   }
 
+  async getProgression(id: string): Promise<ProgressionDef> {
+    const progression = await findProgressionDef(this.db, id)
+    if (!progression) throw new EntityNotFoundError('progression', id)
+    return progression
+  }
+
   async createProgression(input: {
     name: string
     exerciseId: string

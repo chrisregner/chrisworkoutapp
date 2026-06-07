@@ -4,6 +4,8 @@ import type { ProgressionViewStateRepo } from '../../providers/AppServicesProvid
 
 export const progressionKeys = {
   all: ['progression'] as const,
+  details: () => [...progressionKeys.all, 'detail'] as const,
+  detail: (id: string) => [...progressionKeys.details(), id] as const,
   byExerciseAll: () => [...progressionKeys.all, 'by-exercise'] as const,
   byExercise: (exerciseId: string) =>
     [...progressionKeys.byExerciseAll(), exerciseId] as const,
@@ -17,6 +19,11 @@ export const progressionKeys = {
 }
 
 export const progressionQueries = {
+  detail: (service: DefinitionsService, id: string) =>
+    queryOptions({
+      queryKey: progressionKeys.detail(id),
+      queryFn: () => service.getProgression(id),
+    }),
   byExercise: (service: DefinitionsService, exerciseId: string) =>
     queryOptions({
       queryKey: progressionKeys.byExercise(exerciseId),

@@ -26,6 +26,7 @@ export function EquipmentPiecesSection({ form, unit }: Props) {
           <Group key={i} align="flex-end" gap="xs" wrap="nowrap">
             <NumberInput
               label={i === 0 ? `Weight (${unit})` : undefined}
+              aria-label={`Weight ${i + 1} (${unit})`}
               placeholder="0"
               min={0.01}
               step={0.5}
@@ -35,6 +36,7 @@ export function EquipmentPiecesSection({ form, unit }: Props) {
             />
             <NumberInput
               label={i === 0 ? 'Count' : undefined}
+              aria-label={`Count ${i + 1}`}
               placeholder="1"
               min={1}
               step={1}
@@ -43,6 +45,7 @@ export function EquipmentPiecesSection({ form, unit }: Props) {
               {...form.getInputProps(`pieces.${i}.quantity`)}
             />
             <ActionIcon
+              aria-label={`Remove weight ${i + 1}`}
               variant="subtle"
               color="red"
               disabled={form.getValues().pieces.length === 1}

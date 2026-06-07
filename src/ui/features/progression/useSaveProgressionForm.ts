@@ -13,14 +13,22 @@ import {
 } from './saveProgressionState'
 
 type Params = {
-  opened: boolean
+  resetKey: string | number
   exercise: ExerciseDef
   progression?: ProgressionDef
   kind?: ProgressionKind
+  initialMode?: 'view' | 'edit'
 }
 
-export function useSaveProgressionForm({ opened, exercise, progression, kind: kindHint }: Params) {
-  const [mode, setMode] = useState<'view' | 'edit'>(progression ? 'view' : 'edit')
+export function useSaveProgressionForm({
+  resetKey,
+  exercise,
+  progression,
+  kind: kindHint,
+  initialMode,
+}: Params) {
+  const modeForRoute = initialMode ?? (progression ? 'view' : 'edit')
+  const [mode, setMode] = useState<'view' | 'edit'>(modeForRoute)
 
   const [initial] = useState(() => buildInitialState(exercise, progression, kindHint))
   const [kind, setKind] = useState<ProgressionKind>(initial.kind)
@@ -55,12 +63,10 @@ export function useSaveProgressionForm({ opened, exercise, progression, kind: ki
   }
 
   useEffect(() => {
-    if (opened) {
-      resetToFresh()
-      setMode(progression ? 'view' : 'edit')
-    }
+    resetToFresh()
+    setMode(modeForRoute)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened])
+  }, [resetKey])
 
   useEffect(() => {
     const validConfigIds = new Set(configs.map(c => c.id))

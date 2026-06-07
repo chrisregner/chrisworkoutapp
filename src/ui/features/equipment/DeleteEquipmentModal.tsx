@@ -5,11 +5,18 @@ import type { EquipmentDef } from '../../../domain'
 export function DeleteEquipmentModal({
   equipment,
   onClose,
+  onDeleted,
 }: {
   equipment: EquipmentDef | null
   onClose: () => void
+  onDeleted?: () => void
 }) {
-  const { mutate, isPending, error } = useDeleteEquipment({ onSuccess: onClose })
+  const { mutate, isPending, error } = useDeleteEquipment({
+    onSuccess: () => {
+      onClose()
+      onDeleted?.()
+    },
+  })
 
   return (
     <Modal
